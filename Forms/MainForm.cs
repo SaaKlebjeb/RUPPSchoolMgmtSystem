@@ -1,22 +1,17 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 using SchoolManagementSystem.UserControls;
+using SchoolManagementSystem.Forms;
 
 namespace SchoolManagementSystem.Forms
 {
     public partial class MainForm : Form
     {
-
-        // Add these two lines here
         public int CurrentUserId { get; private set; }
         public string CurrentUserRole { get; private set; }
+
+        private UserControl currentControl = null;
 
         public MainForm(int userId, string role)
         {
@@ -25,130 +20,145 @@ namespace SchoolManagementSystem.Forms
             CurrentUserRole = role;
         }
 
-        private UserControl currentControl = null;
+        // ════════════════════════════════════════════════
+        // FORM LOAD
+        // ════════════════════════════════════════════════
         private void MainForm_Load(object sender, EventArgs e)
         {
-            // Auto load Students
-            LoadStudentsSection();
+            pnlContent.Dock = DockStyle.Fill;
+            lblWelcome.Text = $"Welcome, {CurrentUserRole}!";
+            LoadStudentsSection(); // default section on open
+        }
 
-            // Welcome
-            if (!string.IsNullOrEmpty(CurrentUserRole))
-            {
-                lblWelcome.Text = $"Welcome, {CurrentUserRole}!";
-            }
+        // ════════════════════════════════════════════════
+        // SECTION LOADERS — each creates ONE instance with role set
+        // ════════════════════════════════════════════════
+        private void LoadDashboardSection()
+        {
+            var uc = new ucDashboard();
+            // ucDashboard can also receive role if needed:
+            // uc.UserRole = CurrentUserRole;
+            ShowControl(uc);
+            HighlightButton(btnDashboard);
         }
 
         private void LoadStudentsSection()
         {
             var uc = new ucStudents();
-            uc.UserRole = CurrentUserRole;
+            uc.UserRole = CurrentUserRole; // ✅ role passed to ONE instance
             ShowControl(uc);
-
-            if (btnStudents != null)
-            {
-                HighlightButton(btnStudents);
-            }
+            HighlightButton(btnStudents);
         }
 
-        // Optional: you can call this method from other places too
-        public void NavigateToStudents()
+        private void LoadSubjectsSection()
         {
-            LoadStudentsSection();
+            var uc = new ucSubjects();
+            uc.UserRole = CurrentUserRole; // ✅ role passed
+            ShowControl(uc);
+            HighlightButton(btnSubjects);
         }
+
+        private void LoadEnrollmentSection()
+        {
+            var uc = new ucEnrollment();
+            uc.UserRole = CurrentUserRole; // ✅ role passed — Remove button visibility depends on this
+            ShowControl(uc);
+            HighlightButton(btnEnrollment);
+        }
+
+        private void LoadEvaluationSection()
+        {
+            var uc = new ucEvaluation();
+            // uc.UserRole = CurrentUserRole; // uncomment if ucEvaluation has UserRole
+            ShowControl(uc);
+            HighlightButton(btnEvaluation);
+        }
+
+        // ════════════════════════════════════════════════
+        // SHOW CONTROL — single method, handles cleanup
+        // ════════════════════════════════════════════════
         private void ShowControl(UserControl uc)
         {
-            if (currentControl != null)
+            // Dispose previous control to free memory
+            if(currentControl != null)
             {
                 pnlContent.Controls.Remove(currentControl);
-                currentControl.Dispose();           // important to free resources
+                currentControl.Dispose();
             }
 
-            uc.Dock = DockStyle.Fill;
+            uc.Dock = DockStyle.Fill; // ✅ always fills pnlContent
             pnlContent.Controls.Add(uc);
-            currentControl = uc;
-
-            // Optional: bring to front
             uc.BringToFront();
+            currentControl = uc;
         }
 
+        // ════════════════════════════════════════════════
+        // BUTTON CLICKS — each calls its loader
+        // ════════════════════════════════════════════════
         private void btnDashboard_Click(object sender, EventArgs e)
         {
-            HighlightButton(btnStudents);
-            ShowControl(new ucDashboard());
+            LoadDashboardSection();
         }
 
         private void btnStudents_Click(object sender, EventArgs e)
         {
-            var uc = new ucStudents();
-            uc.UserRole = CurrentUserRole;
-            HighlightButton(btnStudents);
-            ShowControl(new ucStudents());
+            LoadStudentsSection();
         }
+
         private void btnSubjects_Click(object sender, EventArgs e)
         {
-            HighlightButton(btnStudents);
-            ShowControl(new ucSubjects());
+            LoadSubjectsSection();
         }
 
         private void btnEnrollment_Click(object sender, EventArgs e)
         {
-            HighlightButton(btnStudents);
-            ShowControl(new ucEnrollment());
+            LoadEnrollmentSection();
         }
 
         private void btnEvaluation_Click(object sender, EventArgs e)
         {
-            HighlightButton(btnStudents);
-            ShowControl(new ucEvaluation());
+            LoadEvaluationSection();
         }
+
+        // ════════════════════════════════════════════════
+        // NAVIGATE TO ENROLLMENT (called from ucStudents)
+        // Pre-selects a student in the Enrollment panel
+        // ════════════════════════════════════════════════
+        public void NavigateToEnrollment(int studentId = -1)
+        {
+            var uc = new ucEnrollment();
+            uc.UserRole = CurrentUserRole; // ✅ must be before ShowControl so Load event sees it
+            ShowControl(uc);
+            HighlightButton(btnEnrollment);
+
+            if (studentId > 0)
+                uc.PreSelectStudent(studentId);
+        }
+
+        // ════════════════════════════════════════════════
+        // PUBLIC NAVIGATE HELPERS (optional, for cross-navigation)
+        // ════════════════════════════════════════════════
+        public void NavigateToStudents() => LoadStudentsSection();
+        public void NavigateToSubjects() => LoadSubjectsSection();
+        public void NavigateToDashboard() => LoadDashboardSection();
+        public void NavigateToEvaluation() => LoadEvaluationSection();
+
+        // ════════════════════════════════════════════════
+        // HIGHLIGHT ACTIVE BUTTON
+        // ════════════════════════════════════════════════
         private void HighlightButton(Button selectedBtn)
         {
-            // Reset all buttons
-            foreach (Control ctrl in pnlMenu.Controls)   // assuming pnlMenu is your left panel
+            foreach (Control ctrl in pnlMenu.Controls)
             {
                 if (ctrl is Button btn)
                 {
-                    btn.BackColor = Color.DodgerBlue;    // default color
+                    btn.BackColor = Color.DodgerBlue; // default
                     btn.ForeColor = Color.White;
                 }
             }
 
-            // Highlight selected
-            selectedBtn.BackColor = Color.Navy;
+            selectedBtn.BackColor = Color.Navy;  // active
             selectedBtn.ForeColor = Color.Yellow;
         }
-
-        public void NavigateTo(string section)
-        {
-            switch (section.ToLower())
-            {
-                case "students":
-                    ShowControl(new ucStudents());
-                    HighlightButton(btnStudents);
-                    break;
-                case "dashboard":
-                    ShowControl(new ucDashboard());
-                    HighlightButton(btnDashboard);
-                    break;
-                case "subjects":
-                    ShowControl(new ucSubjects());
-                    HighlightButton(btnSubjects);
-                    break;
-                case "enrollment":
-                    ShowControl(new ucSubjects());
-                    HighlightButton(btnEnrollment);
-                    break;
-                case "evaluation":
-                    ShowControl(new ucSubjects());
-                    HighlightButton(btnEvaluation);
-                    break;
-                // add others...
-                default:
-                    ShowControl(new ucDashboard());
-                    break;
-            }
-        }
-        
     }
-
 }
