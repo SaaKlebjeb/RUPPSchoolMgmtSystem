@@ -71,6 +71,7 @@ namespace SchoolManagementSystem.Forms
             this.btnEvaluation.TabIndex = 5;
             this.btnEvaluation.Text = "Evaluation";
             this.btnEvaluation.UseVisualStyleBackColor = true;
+            this.btnEvaluation.Click += new System.EventHandler(this.btnEvaluation_Click);
             // 
             // btnEnrollment
             // 
@@ -82,6 +83,7 @@ namespace SchoolManagementSystem.Forms
             this.btnEnrollment.TabIndex = 4;
             this.btnEnrollment.Text = "Enrollment";
             this.btnEnrollment.UseVisualStyleBackColor = true;
+            this.btnEnrollment.Click += new System.EventHandler(this.btnEnrollment_Click);
             // 
             // btnStudents
             // 
@@ -105,6 +107,7 @@ namespace SchoolManagementSystem.Forms
             this.btnSubjects.TabIndex = 2;
             this.btnSubjects.Text = "Subjects";
             this.btnSubjects.UseVisualStyleBackColor = true;
+            this.btnSubjects.Click += new System.EventHandler(this.btnSubjects_Click);
             // 
             // btnDashboard
             // 
