@@ -31,6 +31,10 @@ namespace SchoolManagementSystem.UserControls
         public ucStudents()
         {
             InitializeComponent();
+            // Ensure visibility after designer init
+            btnAdd.Visible = true;
+            btnEdit.Visible = true;
+            btnDelete.Visible = true;
         }
 
         // ────────────────────────────────────────────────────────────────────
@@ -53,6 +57,8 @@ namespace SchoolManagementSystem.UserControls
             SetupControls();    // 2. configure grid + combo properties
             ApplyRoleSecurity();// 3. hide/show based on role
             LoadStudents();     // 4. fetch data and populate grid
+
+            
         }
 
         private void WireGridEvents()
@@ -73,8 +79,13 @@ namespace SchoolManagementSystem.UserControls
         {
             if (UserRole != "Admin")
             {
+                // Only hide Delete for non-admins (role-based)
                 btnDelete.Visible = false;
                 btnDelete.Enabled = false;
+            }
+            else
+            {
+                btnDelete.Visible = true;  // Ensure visible for Admin
             }
         }
 
@@ -89,14 +100,23 @@ namespace SchoolManagementSystem.UserControls
             dgvStudents.RowHeadersVisible = false;
             dgvStudents.AllowUserToAddRows = false;
 
-            // ✅ Suppress the ugly default error dialog
-            dgvStudents.DataError += (s, e) =>
-            {
-                // Silently ignore format errors on cells
-                e.Cancel = true;
-            };
+            dgvStudents.DataError += (s, e) => e.Cancel = true;
 
-            SetEditMode(false);
+            // ✅ Manual initial state - don't use SetEditMode here
+            grpInput.Visible = true;
+            grpInput.Enabled = false;
+
+            btnSave.Visible = false;
+            btnCancel.Visible = false;
+
+            // Buttons always visible, just enable/disable
+            btnAdd.Enabled = true;
+            btnEdit.Enabled = false;
+            btnDelete.Enabled = false;
+
+            ClearInputFields();
+            isEditMode = false;
+            currentStudentId = 0;
         }
 
         private void LoadStudents()
@@ -185,10 +205,10 @@ namespace SchoolManagementSystem.UserControls
             isEditMode = enable;
 
             grpInput.Enabled = enable;
-            grpInput.Visible = enable;
             btnSave.Visible = enable;
             btnCancel.Visible = enable;
 
+            // ✅ Only ENABLE/DISABLE, never hide Add/Edit/Delete
             btnAdd.Enabled = !enable;
             btnEdit.Enabled = !enable && dgvStudents.SelectedRows.Count > 0;
             btnDelete.Enabled = !enable && dgvStudents.SelectedRows.Count > 0 && UserRole == "Admin";
@@ -383,8 +403,6 @@ namespace SchoolManagementSystem.UserControls
             btnEdit.Enabled = has && !isEditMode;
             btnDelete.Enabled = has && !isEditMode && UserRole == "Admin";
 
-            if (isEditMode && has)
-                LoadSelectedStudentIntoForm();
         }
 
         private void dgvStudents_CellFormatting(object sender, DataGridViewCellFormattingEventArgs e)
