@@ -67,33 +67,42 @@
             // 
             // cmbStudents
             // 
+            this.cmbStudents.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left)));
             this.cmbStudents.FormattingEnabled = true;
-            this.cmbStudents.Location = new System.Drawing.Point(119, 171);
+            this.cmbStudents.Location = new System.Drawing.Point(119, 133);
             this.cmbStudents.Name = "cmbStudents";
             this.cmbStudents.Size = new System.Drawing.Size(160, 28);
             this.cmbStudents.TabIndex = 1;
             // 
             // cmbSubjects
             // 
+            this.cmbSubjects.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left)));
             this.cmbSubjects.FormattingEnabled = true;
-            this.cmbSubjects.Location = new System.Drawing.Point(119, 286);
+            this.cmbSubjects.Location = new System.Drawing.Point(119, 272);
             this.cmbSubjects.Name = "cmbSubjects";
             this.cmbSubjects.Size = new System.Drawing.Size(160, 28);
             this.cmbSubjects.TabIndex = 2;
             // 
             // dgvEnrollments
             // 
+            this.dgvEnrollments.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
             this.dgvEnrollments.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            this.dgvEnrollments.Location = new System.Drawing.Point(297, 171);
+            this.dgvEnrollments.Location = new System.Drawing.Point(297, 130);
             this.dgvEnrollments.Name = "dgvEnrollments";
             this.dgvEnrollments.RowHeadersWidth = 62;
             this.dgvEnrollments.RowTemplate.Height = 28;
-            this.dgvEnrollments.Size = new System.Drawing.Size(664, 301);
+            this.dgvEnrollments.Size = new System.Drawing.Size(664, 342);
             this.dgvEnrollments.TabIndex = 3;
             // 
             // btnRemoveEnrollment
             // 
+            this.btnRemoveEnrollment.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
             this.btnRemoveEnrollment.BackColor = System.Drawing.Color.Red;
+            this.btnRemoveEnrollment.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnRemoveEnrollment.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnRemoveEnrollment.ForeColor = System.Drawing.Color.White;
             this.btnRemoveEnrollment.Location = new System.Drawing.Point(840, 499);
@@ -106,7 +115,9 @@
             // 
             // btnEnroll
             // 
+            this.btnEnroll.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
             this.btnEnroll.BackColor = System.Drawing.Color.Lime;
+            this.btnEnroll.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnEnroll.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnEnroll.ForeColor = System.Drawing.Color.White;
             this.btnEnroll.Location = new System.Drawing.Point(563, 499);
@@ -119,8 +130,10 @@
             // 
             // cmbTerm
             // 
+            this.cmbTerm.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left)));
             this.cmbTerm.FormattingEnabled = true;
-            this.cmbTerm.Location = new System.Drawing.Point(119, 396);
+            this.cmbTerm.Location = new System.Drawing.Point(119, 409);
             this.cmbTerm.Name = "cmbTerm";
             this.cmbTerm.Size = new System.Drawing.Size(160, 28);
             this.cmbTerm.TabIndex = 6;
@@ -128,9 +141,11 @@
             // 
             // label2
             // 
+            this.label2.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left)));
             this.label2.AutoSize = true;
             this.label2.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.label2.Location = new System.Drawing.Point(11, 171);
+            this.label2.Location = new System.Drawing.Point(11, 133);
             this.label2.Name = "label2";
             this.label2.Size = new System.Drawing.Size(108, 26);
             this.label2.TabIndex = 7;
@@ -138,9 +153,11 @@
             // 
             // label3
             // 
+            this.label3.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left)));
             this.label3.AutoSize = true;
             this.label3.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.label3.Location = new System.Drawing.Point(11, 287);
+            this.label3.Location = new System.Drawing.Point(11, 273);
             this.label3.Name = "label3";
             this.label3.Size = new System.Drawing.Size(106, 26);
             this.label3.TabIndex = 8;
@@ -148,9 +165,11 @@
             // 
             // label4
             // 
+            this.label4.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left)));
             this.label4.AutoSize = true;
             this.label4.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.label4.Location = new System.Drawing.Point(13, 394);
+            this.label4.Location = new System.Drawing.Point(13, 407);
             this.label4.Name = "label4";
             this.label4.Size = new System.Drawing.Size(80, 26);
             this.label4.TabIndex = 9;
@@ -158,7 +177,9 @@
             // 
             // btnRefresh
             // 
+            this.btnRefresh.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
             this.btnRefresh.BackColor = System.Drawing.Color.Blue;
+            this.btnRefresh.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnRefresh.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnRefresh.ForeColor = System.Drawing.Color.White;
             this.btnRefresh.Location = new System.Drawing.Point(690, 499);

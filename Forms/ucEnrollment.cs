@@ -230,18 +230,20 @@ namespace SchoolManagementSystem.Forms
                 dgvEnrollments.Columns["EnrollmentDate"].HeaderText = "Enrolled On";
                 dgvEnrollments.Columns["Term"].HeaderText = "Term";
 
-                // ✅ Fixed widths
-                dgvEnrollments.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
-                dgvEnrollments.Columns["StudentName"].Width = 160;
-                dgvEnrollments.Columns["SubjectName"].Width = 160;
-                dgvEnrollments.Columns["EnrollmentDate"].Width = 110;
-                dgvEnrollments.Columns["Term"].Width = 120;
+
+                // ✅ REPLACE with this — columns stretch to fill grid width:
+                dgvEnrollments.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+                dgvEnrollments.Columns["EnrollmentID"].FillWeight = 60;
+                dgvEnrollments.Columns["StudentName"].FillWeight = 120;
+                dgvEnrollments.Columns["SubjectName"].FillWeight = 120;
+                dgvEnrollments.Columns["EnrollmentDate"].FillWeight = 90;
+                dgvEnrollments.Columns["Term"].FillWeight = 100;
 
                 // ✅ Date format
                 dgvEnrollments.Columns["EnrollmentDate"].DefaultCellStyle.Format = "dd/MM/yyyy";
 
                 // ✅ Scrollbar + settings
-                dgvEnrollments.ScrollBars = ScrollBars.Both;
+                dgvEnrollments.ScrollBars = ScrollBars.Vertical;
                 dgvEnrollments.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
                 dgvEnrollments.MultiSelect = false;
                 dgvEnrollments.ReadOnly = true;

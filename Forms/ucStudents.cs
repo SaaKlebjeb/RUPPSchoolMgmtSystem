@@ -149,14 +149,14 @@ namespace SchoolManagementSystem.UserControls
                 dgvStudents.Columns["Address"].HeaderText = "Address";
                 dgvStudents.Columns["Status"].HeaderText = "Status";
 
-                dgvStudents.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
-                dgvStudents.Columns["FullName"].Width = 140;
-                dgvStudents.Columns["Gender"].Width = 70;
-                dgvStudents.Columns["Class"].Width = 80;
-                dgvStudents.Columns["DateOfBirth"].Width = 110;
-                dgvStudents.Columns["ContactInfo"].Width = 120;
-                dgvStudents.Columns["Address"].Width = 150;
-                dgvStudents.Columns["Status"].Width = 100;
+                // ucStudents — dgvStudents
+                dgvStudents.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+                dgvStudents.Columns["FullName"].FillWeight = 130;
+                dgvStudents.Columns["Gender"].FillWeight = 70;
+                dgvStudents.Columns["Class"].FillWeight = 80;
+                dgvStudents.Columns["DateOfBirth"].FillWeight = 90;
+                dgvStudents.Columns["ContactInfo"].FillWeight = 110;
+                dgvStudents.Columns["Status"].FillWeight = 80;
                 //dgvStudents.Columns["DateOfBirth"].DefaultCellStyle.Format = "dd/MM/yyyy";
 
                 // Lock all auto-generated data columns

@@ -47,7 +47,11 @@ namespace SchoolManagementSystem.Forms
                 dgvSubjects.Columns["SubjectID"].Visible = true;
                 dgvSubjects.Columns["SubjectName"].HeaderText = "Subject Name";
                 dgvSubjects.Columns["Description"].HeaderText = "Description";
+                // ✅ REPLACE with this
                 dgvSubjects.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+                dgvSubjects.Columns["SubjectID"].FillWeight = 60;
+                dgvSubjects.Columns["SubjectName"].FillWeight = 150;
+                dgvSubjects.Columns["Description"].FillWeight = 290;
                 dgvSubjects.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
                 dgvSubjects.MultiSelect = false;
                 dgvSubjects.ReadOnly = true;

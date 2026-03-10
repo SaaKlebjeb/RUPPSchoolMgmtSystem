@@ -58,7 +58,7 @@ namespace SchoolManagementSystem.Forms
             this.pnlMenu.Dock = System.Windows.Forms.DockStyle.Left;
             this.pnlMenu.Location = new System.Drawing.Point(0, 0);
             this.pnlMenu.Name = "pnlMenu";
-            this.pnlMenu.Size = new System.Drawing.Size(262, 633);
+            this.pnlMenu.Size = new System.Drawing.Size(262, 644);
             this.pnlMenu.TabIndex = 0;
             // 
             // btnEvaluation
@@ -139,7 +139,7 @@ namespace SchoolManagementSystem.Forms
             this.panel2.Dock = System.Windows.Forms.DockStyle.Top;
             this.panel2.Location = new System.Drawing.Point(262, 0);
             this.panel2.Name = "panel2";
-            this.panel2.Size = new System.Drawing.Size(1006, 58);
+            this.panel2.Size = new System.Drawing.Size(1216, 58);
             this.panel2.TabIndex = 1;
             // 
             // lblWelcome
@@ -165,16 +165,17 @@ namespace SchoolManagementSystem.Forms
             // 
             this.pnlContent.BackColor = System.Drawing.Color.White;
             this.pnlContent.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            this.pnlContent.Location = new System.Drawing.Point(268, 64);
+            this.pnlContent.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.pnlContent.Location = new System.Drawing.Point(262, 58);
             this.pnlContent.Name = "pnlContent";
-            this.pnlContent.Size = new System.Drawing.Size(1000, 557);
+            this.pnlContent.Size = new System.Drawing.Size(1216, 586);
             this.pnlContent.TabIndex = 2;
             // 
             // MainForm
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(9F, 20F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(1268, 633);
+            this.ClientSize = new System.Drawing.Size(1478, 644);
             this.Controls.Add(this.pnlContent);
             this.Controls.Add(this.panel2);
             this.Controls.Add(this.pnlMenu);

@@ -27,7 +27,7 @@ namespace SchoolManagementSystem.Forms
         {
             pnlContent.Dock = DockStyle.Fill;
             lblWelcome.Text = $"Welcome, {CurrentUserRole}!";
-            LoadStudentsSection(); // default section on open
+            LoadDashboardSection(); // default section on open
         }
 
         // ════════════════════════════════════════════════
@@ -69,7 +69,7 @@ namespace SchoolManagementSystem.Forms
         private void LoadEvaluationSection()
         {
             var uc = new ucEvaluation();
-            // uc.UserRole = CurrentUserRole; // uncomment if ucEvaluation has UserRole
+             uc.UserRole = CurrentUserRole; // uncomment if ucEvaluation has UserRole
             ShowControl(uc);
             HighlightButton(btnEvaluation);
         }
