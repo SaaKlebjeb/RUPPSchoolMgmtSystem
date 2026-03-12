@@ -50,9 +50,11 @@ namespace SchoolManagementSystem.Forms
         {
             bool isAdmin = UserRole == "Admin";
             bool isTeacher = UserRole == "Teacher";
-            btnAdd.Visible = isAdmin;
-            btnEdit.Visible = isAdmin;
-            btnDelete.Visible = isAdmin;
+
+            btnAdd.Visible = isAdmin || isTeacher;
+            btnEdit.Visible = isAdmin || isTeacher;
+            btnDelete.Visible = true;              // ← always visible
+            btnDelete.Enabled = isAdmin;           // ← only Admin can click
         }
 
         // ════════════════════════════════════════════════════════════════════
@@ -132,30 +134,28 @@ namespace SchoolManagementSystem.Forms
                     paramList.Add(new SqlParameter("@SubjectID", filterSubjectId));
                 }
 
-                // ✅ Fetch ExamScore (Score), AttendanceScore, calculate FinalScore in SQL
                 string query = $@"
-                    SELECT
-                        ev.EvaluationID,
-                        s.FullName                                          AS StudentName,
-                        sub.SubjectName                                     AS SubjectName,
-                        e.Term,
-                        ev.Score                                            AS ExamScore,
-                        ev.AttendanceScore,
-                        ROUND((ev.Score * 0.7) + (ev.AttendanceScore * 0.3), 2)
-                                                                            AS FinalScore,
-                        ev.Status,
-                        ev.Comments,
-                        ev.EvaluationDate
-                    FROM  Evaluations ev
-                    INNER JOIN Enrollments e   ON ev.EnrollmentID = e.EnrollmentID
-                    INNER JOIN Students    s   ON e.StudentID     = s.StudentID
-                    INNER JOIN Subjects    sub ON e.SubjectID     = sub.SubjectID
-                    {where}
-                    ORDER BY s.FullName, sub.SubjectName";
+            SELECT
+                ev.EvaluationID,
+                s.FullName                                        AS StudentName,
+                sub.SubjectName                                   AS SubjectName,
+                e.Term,
+                ev.Score                                          AS ExamScore,
+                ev.AttendanceScore,
+                ROUND((ev.Score * 0.7) + (ev.AttendanceScore * 0.3), 2) AS FinalScore,
+                ev.Status,
+                ev.Comments,
+                ev.EvaluationDate
+            FROM  Evaluations ev
+            INNER JOIN Enrollments e   ON ev.EnrollmentID = e.EnrollmentID
+            INNER JOIN Students    s   ON e.StudentID     = s.StudentID
+            INNER JOIN Subjects    sub ON e.SubjectID     = sub.SubjectID
+            {where}
+            ORDER BY s.FullName, sub.SubjectName";
 
                 DataTable dt = DbHelper.ExecuteQuery(query, paramList.ToArray());
 
-                // ✅ Add Remark column directly to DataTable BEFORE binding
+                // ✅ Step 1 — Add Remark to DataTable BEFORE binding
                 dt.Columns.Add("Remark", typeof(string));
                 foreach (DataRow row in dt.Rows)
                 {
@@ -171,16 +171,14 @@ namespace SchoolManagementSystem.Forms
                     }
                 }
 
-                // ✅ Always clear first
-                dgvEvaluations.DataSource = null;       // ← ADD THIS LINE
+                // ✅ Step 2 — Bind data
+                dgvEvaluations.DataSource = null;
                 dgvEvaluations.Columns.Clear();
                 dgvEvaluations.AutoGenerateColumns = true;
                 dgvEvaluations.DataSource = dt;
 
-                // Hide internal ID
-                dgvEvaluations.Columns["EvaluationID"].Visible = true;
-
-                // Friendly headers
+                // ✅ Step 3 — Headers (columns now exist)
+                dgvEvaluations.Columns["EvaluationID"].HeaderText = "ID";
                 dgvEvaluations.Columns["StudentName"].HeaderText = "Student";
                 dgvEvaluations.Columns["SubjectName"].HeaderText = "Subject";
                 dgvEvaluations.Columns["Term"].HeaderText = "Term";
@@ -190,17 +188,11 @@ namespace SchoolManagementSystem.Forms
                 dgvEvaluations.Columns["Status"].HeaderText = "Status";
                 dgvEvaluations.Columns["Comments"].HeaderText = "Comments";
                 dgvEvaluations.Columns["EvaluationDate"].HeaderText = "Evaluated On";
+                dgvEvaluations.Columns["Remark"].HeaderText = "Remark";
 
-                // ✅ Style the auto-generated Remark column directly — NO manual column creation needed
-                dgvEvaluations.Columns["Remark"].ReadOnly = true;
-                dgvEvaluations.Columns["Remark"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-                dgvEvaluations.Columns["Remark"].DefaultCellStyle.Font = new Font(dgvEvaluations.Font, FontStyle.Bold);
-                dgvEvaluations.Columns["Remark"].HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
-
-
+                // ✅ Step 4 — Column widths
                 dgvEvaluations.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
-
-                // ✅ Give Comments and StudentName a bit more min-width since content varies
+                dgvEvaluations.Columns["EvaluationID"].MinimumWidth = 40;
                 dgvEvaluations.Columns["StudentName"].MinimumWidth = 130;
                 dgvEvaluations.Columns["SubjectName"].MinimumWidth = 120;
                 dgvEvaluations.Columns["Term"].MinimumWidth = 80;
@@ -211,64 +203,66 @@ namespace SchoolManagementSystem.Forms
                 dgvEvaluations.Columns["Comments"].MinimumWidth = 140;
                 dgvEvaluations.Columns["EvaluationDate"].MinimumWidth = 100;
                 dgvEvaluations.Columns["Remark"].MinimumWidth = 80;
-                //// ✅ Add Remark column — Pass/Fail based on FinalScore
-                //var remarkCol = new DataGridViewTextBoxColumn
-                //{
-                //    Name = "Remark",
-                //    HeaderText = "Remark",
-                //    Width = 75,
-                //    ReadOnly = true
-                //};
-                //remarkCol.DefaultCellStyle.Alignment =
-                //    DataGridViewContentAlignment.MiddleCenter;
-                //remarkCol.DefaultCellStyle.Font =
-                //    new Font(dgvEvaluations.Font, FontStyle.Bold);
-                //remarkCol.HeaderCell.Style.Alignment =
-                //    DataGridViewContentAlignment.MiddleCenter;
-                //dgvEvaluations.Columns.Add(remarkCol);
 
-
-                //// ✅ Fill Remark based on FinalScore
-                //foreach (DataGridViewRow row in dgvEvaluations.Rows)
-                //{
-
-                //    if (row.IsNewRow) continue;
-                //    var finalVal = row.Cells["FinalScore"].Value;
-                //    if (finalVal != null && finalVal != DBNull.Value)
-                //    {
-                //        decimal final = Convert.ToDecimal(finalVal);
-                //        row.Cells["Remark"].Value = final >= PASS_MARK ? "PASSED" : "FAILED";
-                //    }
-                //    else
-                //    {
-                //        row.Cells["Remark"].Value = "N/A";
-                //    }
-                //}
-
-                // ucEvaluation — dgvEvaluations
-               
-
-                // Center-align score columns
+                // ✅ Step 5 — Column alignment
                 dgvEvaluations.Columns["ExamScore"].DefaultCellStyle.Alignment =
                     DataGridViewContentAlignment.MiddleCenter;
                 dgvEvaluations.Columns["AttendanceScore"].DefaultCellStyle.Alignment =
                     DataGridViewContentAlignment.MiddleCenter;
                 dgvEvaluations.Columns["FinalScore"].DefaultCellStyle.Alignment =
                     DataGridViewContentAlignment.MiddleCenter;
+                dgvEvaluations.Columns["Remark"].DefaultCellStyle.Alignment =
+                    DataGridViewContentAlignment.MiddleCenter;
+                dgvEvaluations.Columns["Remark"].DefaultCellStyle.Font =
+                    new Font(dgvEvaluations.Font, FontStyle.Bold);
 
-               
+                // ✅ Step 6 — Header colors (safe inside foreach — no null risk)
+                dgvEvaluations.EnableHeadersVisualStyles = false;
+                dgvEvaluations.ColumnHeadersHeightSizeMode =
+                    DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+                dgvEvaluations.ColumnHeadersHeight = 38;
 
-                // Grid settings
+                foreach (DataGridViewColumn col in dgvEvaluations.Columns)
+                {
+                    col.HeaderCell.Style.ForeColor = Color.White;
+                    col.HeaderCell.Style.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                    col.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+
+                    switch (col.Name)
+                    {
+                        case "ExamScore":
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(41, 128, 185); break; // Blue
+                        case "AttendanceScore":
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(39, 174, 96); break; // Green
+                        case "FinalScore":
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(142, 68, 173); break; // Purple
+                        case "Remark":
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(211, 84, 0); break; // Orange
+                        default:
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(44, 62, 80); break; // Navy
+                    }
+                }
+
+                // ✅ Step 7 — Row & grid styling
+                dgvEvaluations.RowTemplate.Height = 30;
+                dgvEvaluations.GridColor = Color.FromArgb(210, 215, 220);
+                dgvEvaluations.BorderStyle = BorderStyle.None;
+                dgvEvaluations.BackgroundColor = Color.White;
+
+                dgvEvaluations.RowsDefaultCellStyle.BackColor = Color.White;
+                dgvEvaluations.RowsDefaultCellStyle.ForeColor = Color.FromArgb(40, 40, 40);
+                dgvEvaluations.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(235, 245, 255);
+                dgvEvaluations.DefaultCellStyle.SelectionBackColor = Color.FromArgb(41, 128, 185);
+                dgvEvaluations.DefaultCellStyle.SelectionForeColor = Color.White;
+                dgvEvaluations.DefaultCellStyle.Font = new Font("Segoe UI", 9f);
+
+                // ✅ Step 8 — Behaviour
                 dgvEvaluations.ScrollBars = ScrollBars.Both;
                 dgvEvaluations.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
                 dgvEvaluations.MultiSelect = false;
                 dgvEvaluations.ReadOnly = true;
                 dgvEvaluations.RowHeadersVisible = false;
                 dgvEvaluations.AllowUserToAddRows = false;
-                dgvEvaluations.RowsDefaultCellStyle.BackColor =
-                    Color.White;
-                dgvEvaluations.AlternatingRowsDefaultCellStyle.BackColor =
-                    Color.FromArgb(235, 245, 255);
 
                 UpdateSummaryLabel();
             }
@@ -378,7 +372,7 @@ namespace SchoolManagementSystem.Forms
                 else if (remark == "FAILED") failed++;
             }
 
-            lblSummary.Text = $"Total: {total}   |   Passed: {passed}   |   Failed: {failed}";
+            lblSummary.Text = $"Total:{total} | Passed:{passed} | Failed:{failed}";
             lblSummary.ForeColor = Color.DarkBlue;
             lblSummary.Font = new Font(lblSummary.Font, FontStyle.Bold);
         }
@@ -420,7 +414,7 @@ namespace SchoolManagementSystem.Forms
             bool isTeacher = UserRole == "Teacher";
 
             if (btnEdit != null) btnEdit.Enabled = has && (isAdmin || isTeacher);
-            if (btnDelete != null) btnDelete.Enabled = has && isAdmin;
+            if (btnDelete != null) btnDelete.Enabled = has && isAdmin; // ← visible always, enabled only for Admin
         }
 
         // ════════════════════════════════════════════════════════════════════
@@ -679,10 +673,10 @@ namespace SchoolManagementSystem.Forms
         // ════════════════════════════════════════════════════════════════════
         private void btnDelete_Click(object sender, EventArgs e)
         {
-            if (dgvEvaluations.SelectedRows.Count == 0)
+            if (UserRole != "Admin")
             {
-                MessageBox.Show("Please select a row to delete.", "Validation",
-                                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("You do not have permission to delete records.",
+                                "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 

@@ -12,20 +12,93 @@ namespace SchoolManagementSystem.Forms
         public int LoggedInUserId { get; private set; }
         public string LoggedInUserRole { get; private set; }
 
+        private bool _passwordVisible = false;
+        private Button _btnTogglePass;
+
         public LoginForm()
         {
             InitializeComponent();
+            SetupPasswordField();
         }
 
+        // ────────────────────────────────────────────────────────────────────
+        // Setup — mask password + inject eye toggle button
+        // ────────────────────────────────────────────────────────────────────
+        private void SetupPasswordField()
+        {
+            // Mask the password
+            txtPassword.PasswordChar = '●';
+            txtPassword.UseSystemPasswordChar = false;
+
+            // ── Eye toggle button — sits inside the password TextBox ────────
+            _btnTogglePass = new Button
+            {
+                Text = "👁",
+                Font = new Font("Segoe UI", 9f),
+                Size = new Size(28, txtPassword.Height - 2),
+                Cursor = Cursors.Hand,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                ForeColor = Color.Gray,
+                TabStop = false,          // don't steal Tab focus from the form
+            };
+            _btnTogglePass.FlatAppearance.BorderSize = 0;
+            _btnTogglePass.FlatAppearance.MouseOverBackColor = Color.FromArgb(230, 230, 230);
+            _btnTogglePass.Click += BtnTogglePass_Click;
+
+            // Position it on the right edge of the TextBox
+            PositionEyeButton();
+
+            // Re-position if the form or TextBox moves/resizes
+            txtPassword.LocationChanged += (s, e) => PositionEyeButton();
+            txtPassword.SizeChanged += (s, e) => PositionEyeButton();
+
+            // Add to the same parent as txtPassword (usually the Form itself or a Panel)
+            txtPassword.Parent.Controls.Add(_btnTogglePass);
+            _btnTogglePass.BringToFront();
+        }
+
+        private void PositionEyeButton()
+        {
+            // Place it flush against the right inner edge of the TextBox
+            _btnTogglePass.Location = new Point(
+                txtPassword.Right - _btnTogglePass.Width - 2,
+                txtPassword.Top + 1
+            );
+        }
+
+        private void BtnTogglePass_Click(object sender, EventArgs e)
+        {
+            _passwordVisible = !_passwordVisible;
+
+            txtPassword.PasswordChar = _passwordVisible ? '\0' : '●';
+            _btnTogglePass.Text = _passwordVisible ? "🙈" : "👁";
+            _btnTogglePass.ForeColor = _passwordVisible ? Color.FromArgb(41, 128, 185)
+                                                               : Color.Gray;
+
+            // Keep cursor at end of text after toggle
+            txtPassword.SelectionStart = txtPassword.Text.Length;
+            txtPassword.SelectionLength = 0;
+            txtPassword.Focus();
+        }
+
+        // ────────────────────────────────────────────────────────────────────
+        // Login
+        // ────────────────────────────────────────────────────────────────────
         private void btnLogin_Click(object sender, EventArgs e)
         {
+            lblMessage.Text = "";
+
             if (string.IsNullOrWhiteSpace(txtUsername.Text) ||
                 string.IsNullOrWhiteSpace(txtPassword.Text))
             {
-                lblMessage.Text = "Please enter username and password.";
-                lblMessage.ForeColor = Color.Red;
+                ShowMessage("Please enter username and password.", Color.Red);
                 return;
             }
+
+            // Disable button while querying to prevent double-clicks
+            btnLogin.Enabled = false;
+            btnLogin.Text = "Logging in…";
 
             string query = @"
                 SELECT UserID, Role 
@@ -34,7 +107,7 @@ namespace SchoolManagementSystem.Forms
                   AND Password = @pass 
                   AND IsActive = 1";
 
-            SqlParameter[] param = new SqlParameter[]
+            SqlParameter[] param =
             {
                 new SqlParameter("@user", txtUsername.Text.Trim()),
                 new SqlParameter("@pass", txtPassword.Text.Trim())
@@ -48,14 +121,17 @@ namespace SchoolManagementSystem.Forms
                 {
                     LoggedInUserId = Convert.ToInt32(dt.Rows[0]["UserID"]);
                     LoggedInUserRole = dt.Rows[0]["Role"].ToString();
-
                     this.DialogResult = DialogResult.OK;
-                    this.Close();   // Close login cleanly
+                    this.Close();
                 }
                 else
                 {
-                    lblMessage.Text = "Invalid username or password.";
-                    lblMessage.ForeColor = Color.Red;
+                    ShowMessage("❌  Invalid username or password.", Color.Red);
+                    txtPassword.Clear();
+                    txtPassword.Focus();
+
+                    // Brief shake animation to signal wrong credentials
+                    ShakeForm();
                 }
             }
             catch (Exception ex)
@@ -63,14 +139,41 @@ namespace SchoolManagementSystem.Forms
                 MessageBox.Show("Database error: " + ex.Message,
                     "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                btnLogin.Enabled = true;
+                btnLogin.Text = "Login";
+            }
+        }
+
+        // ────────────────────────────────────────────────────────────────────
+        // Helpers
+        // ────────────────────────────────────────────────────────────────────
+        private void ShowMessage(string msg, Color color)
+        {
+            lblMessage.Text = msg;
+            lblMessage.ForeColor = color;
+        }
+
+        /// <summary>Horizontal shake — visual cue for wrong password.</summary>
+        private async void ShakeForm()
+        {
+            int originX = this.Left;
+            int shake = 8;
+            int steps = 6;
+
+            for (int i = 0; i < steps; i++)
+            {
+                this.Left = originX + (i % 2 == 0 ? shake : -shake);
+                await System.Threading.Tasks.Task.Delay(40);
+            }
+            this.Left = originX;
         }
 
         private void linkLabel1_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
             using (var register = new SignUpForm())
-            {
                 register.ShowDialog();
-            }
         }
     }
-}      
+}

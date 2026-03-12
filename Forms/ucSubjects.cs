@@ -21,19 +21,21 @@ namespace SchoolManagementSystem.Forms
         public ucSubjects()
         {
             InitializeComponent();
-            LoadSubjects();
+            
         }
         private void ucSubjects_Load(object sender, EventArgs e)
         {
 
-            // Role restriction - same pattern as ucStudents
-            if (UserRole != "Admin")
-            {
-                btnDelete.Visible = false;
-                btnDelete.Enabled = false;
-            }
+            dgvSubjects.Anchor = AnchorStyles.Top | AnchorStyles.Bottom
+                       | AnchorStyles.Left | AnchorStyles.Right;
+
+            grpInput.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
+
+            btnDelete.Visible = true;
+            btnDelete.Enabled = UserRole == "Admin";
 
             SetEditMode(false);
+            LoadSubjects();
         }
 
         private void LoadSubjects()
@@ -42,21 +44,54 @@ namespace SchoolManagementSystem.Forms
             {
                 string query = "SELECT SubjectID, SubjectName, Description FROM Subjects ORDER BY SubjectName";
                 DataTable dt = DbHelper.ExecuteQuery(query);
+
+                dgvSubjects.DataSource = null;
+                dgvSubjects.Columns.Clear();
+                dgvSubjects.AutoGenerateColumns = true;
                 dgvSubjects.DataSource = dt;
 
-                dgvSubjects.Columns["SubjectID"].Visible = true;
+                // ✅ This MUST come AFTER DataSource is set
+                dgvSubjects.Columns["SubjectID"].HeaderText = "ID";
                 dgvSubjects.Columns["SubjectName"].HeaderText = "Subject Name";
                 dgvSubjects.Columns["Description"].HeaderText = "Description";
-                // ✅ REPLACE with this
+
+                // ✅ Fill — columns stretch to 100% of grid width
                 dgvSubjects.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
                 dgvSubjects.Columns["SubjectID"].FillWeight = 60;
-                dgvSubjects.Columns["SubjectName"].FillWeight = 150;
-                dgvSubjects.Columns["Description"].FillWeight = 290;
+                dgvSubjects.Columns["SubjectName"].FillWeight = 200;
+                dgvSubjects.Columns["Description"].FillWeight = 400;
+
+                dgvSubjects.Columns["SubjectID"].MinimumWidth = 55;
+                dgvSubjects.Columns["SubjectName"].MinimumWidth = 120;
+                dgvSubjects.Columns["Description"].MinimumWidth = 150;
+
                 dgvSubjects.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
                 dgvSubjects.MultiSelect = false;
                 dgvSubjects.ReadOnly = true;
                 dgvSubjects.RowHeadersVisible = false;
                 dgvSubjects.AllowUserToAddRows = false;
+                dgvSubjects.ScrollBars = ScrollBars.Both;
+                dgvSubjects.BorderStyle = BorderStyle.None;
+                dgvSubjects.RowTemplate.Height = 32;
+
+                dgvSubjects.ColumnHeadersHeight = 36;
+                dgvSubjects.ColumnHeadersHeightSizeMode =
+                    DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+                dgvSubjects.ColumnHeadersDefaultCellStyle.BackColor =
+                    Color.FromArgb(52, 73, 94);
+                dgvSubjects.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+                dgvSubjects.ColumnHeadersDefaultCellStyle.Font =
+                    new Font("Segoe UI", 9.5f, FontStyle.Bold);
+                dgvSubjects.EnableHeadersVisualStyles = false;
+
+                dgvSubjects.RowsDefaultCellStyle.BackColor =
+                    Color.White;
+                dgvSubjects.AlternatingRowsDefaultCellStyle.BackColor =
+                    Color.FromArgb(235, 245, 255);
+                dgvSubjects.DefaultCellStyle.SelectionBackColor =
+                    Color.FromArgb(41, 128, 185);
+                dgvSubjects.DefaultCellStyle.SelectionForeColor = Color.White;
+                dgvSubjects.GridColor = Color.FromArgb(210, 210, 210);
             }
             catch (Exception ex)
             {
@@ -70,18 +105,19 @@ namespace SchoolManagementSystem.Forms
         // ────────────────────────────────────────────────
         private void SetEditMode(bool enable)
         {
+
             isEditMode = enable;
 
-            // Enable/disable input fields (assume they are inside a GroupBox called grpInput)
-            grpInput.Enabled = enable;
-            grpInput.Visible = enable; // optional - hide when not editing
+            grpInput.Visible = true;    // ✅ ALWAYS visible — never hide it
+            grpInput.Enabled = enable;  // just grey out fields when not editing
 
             btnSave.Visible = enable;
             btnCancel.Visible = enable;
 
             btnAdd.Enabled = !enable;
             btnEdit.Enabled = !enable && dgvSubjects.SelectedRows.Count > 0;
-            btnDelete.Enabled = !enable && dgvSubjects.SelectedRows.Count > 0;
+            btnDelete.Enabled = !enable && dgvSubjects.SelectedRows.Count > 0
+                                && UserRole == "Admin";
 
             if (!enable)
             {

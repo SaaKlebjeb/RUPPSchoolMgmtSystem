@@ -31,9 +31,6 @@
             this.panel1 = new System.Windows.Forms.Panel();
             this.label1 = new System.Windows.Forms.Label();
             this.dgvSubjects = new System.Windows.Forms.DataGridView();
-            this.SubjectID = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.SubjectName = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.Description = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.btnAdd = new System.Windows.Forms.Button();
             this.btnEdit = new System.Windows.Forms.Button();
             this.btnDelete = new System.Windows.Forms.Button();
@@ -77,44 +74,13 @@
             | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
             this.dgvSubjects.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            this.dgvSubjects.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
-            this.SubjectID,
-            this.SubjectName,
-            this.Description});
-            this.dgvSubjects.Location = new System.Drawing.Point(506, 121);
+            this.dgvSubjects.Location = new System.Drawing.Point(460, 112);
             this.dgvSubjects.Name = "dgvSubjects";
             this.dgvSubjects.RowHeadersWidth = 62;
             this.dgvSubjects.RowTemplate.Height = 28;
-            this.dgvSubjects.Size = new System.Drawing.Size(466, 313);
+            this.dgvSubjects.Size = new System.Drawing.Size(512, 322);
             this.dgvSubjects.TabIndex = 1;
             this.dgvSubjects.SelectionChanged += new System.EventHandler(this.dgvSubjects_SelectionChanged);
-            // 
-            // SubjectID
-            // 
-            this.SubjectID.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.AllCells;
-            this.SubjectID.DataPropertyName = "SubjectID";
-            this.SubjectID.HeaderText = "SubjectID";
-            this.SubjectID.MinimumWidth = 8;
-            this.SubjectID.Name = "SubjectID";
-            this.SubjectID.Width = 116;
-            // 
-            // SubjectName
-            // 
-            this.SubjectName.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.AllCells;
-            this.SubjectName.DataPropertyName = "SubjectName";
-            this.SubjectName.HeaderText = "SubjectName";
-            this.SubjectName.MinimumWidth = 8;
-            this.SubjectName.Name = "SubjectName";
-            this.SubjectName.Width = 141;
-            // 
-            // Description
-            // 
-            this.Description.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.AllCells;
-            this.Description.DataPropertyName = "Description";
-            this.Description.HeaderText = "Description";
-            this.Description.MinimumWidth = 12;
-            this.Description.Name = "Description";
-            this.Description.Width = 125;
             // 
             // btnAdd
             // 
@@ -217,9 +183,9 @@
             this.grpInput.Controls.Add(this.label2);
             this.grpInput.Font = new System.Drawing.Font("Microsoft Sans Serif", 12F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.grpInput.ForeColor = System.Drawing.Color.White;
-            this.grpInput.Location = new System.Drawing.Point(34, 121);
+            this.grpInput.Location = new System.Drawing.Point(19, 112);
             this.grpInput.Name = "grpInput";
-            this.grpInput.Size = new System.Drawing.Size(420, 312);
+            this.grpInput.Size = new System.Drawing.Size(435, 321);
             this.grpInput.TabIndex = 8;
             this.grpInput.TabStop = false;
             this.grpInput.Text = "Subject Infomation";
@@ -277,6 +243,7 @@
             this.Controls.Add(this.panel1);
             this.Name = "ucSubjects";
             this.Size = new System.Drawing.Size(994, 539);
+            this.Load += new System.EventHandler(this.ucSubjects_Load);
             this.panel1.ResumeLayout(false);
             this.panel1.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dgvSubjects)).EndInit();
@@ -302,8 +269,5 @@
         private System.Windows.Forms.Label label2;
         private System.Windows.Forms.TextBox txtDescription;
         private System.Windows.Forms.TextBox txtSubjectName;
-        private System.Windows.Forms.DataGridViewTextBoxColumn SubjectID;
-        private System.Windows.Forms.DataGridViewTextBoxColumn SubjectName;
-        private System.Windows.Forms.DataGridViewTextBoxColumn Description;
     }
 }

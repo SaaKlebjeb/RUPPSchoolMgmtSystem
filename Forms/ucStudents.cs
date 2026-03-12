@@ -77,16 +77,9 @@ namespace SchoolManagementSystem.UserControls
 
         private void ApplyRoleSecurity()
         {
-            if (UserRole != "Admin")
-            {
-                // Only hide Delete for non-admins (role-based)
-                btnDelete.Visible = false;
-                btnDelete.Enabled = false;
-            }
-            else
-            {
-                btnDelete.Visible = true;  // Ensure visible for Admin
-            }
+            // Delete is always visible — Teachers can see it but not use it
+            btnDelete.Visible = true;
+            btnDelete.Enabled = UserRole == "Admin";
         }
 
         private void SetupControls()
@@ -140,7 +133,7 @@ namespace SchoolManagementSystem.UserControls
                 dgvStudents.AutoGenerateColumns = true;
                 dgvStudents.DataSource = dt;
 
-                dgvStudents.Columns["StudentID"].Visible = false;
+                dgvStudents.Columns["StudentID"].Visible = true;
                 dgvStudents.Columns["FullName"].HeaderText = "Full Name";
                 dgvStudents.Columns["Gender"].HeaderText = "Gender";
                 dgvStudents.Columns["Class"].HeaderText = "Class";
@@ -148,15 +141,35 @@ namespace SchoolManagementSystem.UserControls
                 dgvStudents.Columns["ContactInfo"].HeaderText = "Contact Info";
                 dgvStudents.Columns["Address"].HeaderText = "Address";
                 dgvStudents.Columns["Status"].HeaderText = "Status";
-
-                // ucStudents — dgvStudents
+                //
+                // In SetupControls() OR end of LoadStudents() after DataSource set
                 dgvStudents.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-                dgvStudents.Columns["FullName"].FillWeight = 130;
-                dgvStudents.Columns["Gender"].FillWeight = 70;
-                dgvStudents.Columns["Class"].FillWeight = 80;
-                dgvStudents.Columns["DateOfBirth"].FillWeight = 90;
-                dgvStudents.Columns["ContactInfo"].FillWeight = 110;
-                dgvStudents.Columns["Status"].FillWeight = 80;
+                dgvStudents.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None; // faster scrolling
+                dgvStudents.ScrollBars = ScrollBars.Both; // keep both if you can overflow
+
+                // Optional: wrap long text cells so they can grow vertically (then use DisplayedCellsExceptHeader for rows)
+                dgvStudents.DefaultCellStyle.WrapMode = DataGridViewTriState.False; // or True if you want multi-line
+
+                // After binding (inside LoadStudents, after DataSource):
+                dgvStudents.Columns["StudentID"].FillWeight = 110; dgvStudents.Columns["StudentID"].MinimumWidth = 100;
+                dgvStudents.Columns["FullName"].FillWeight = 170; dgvStudents.Columns["FullName"].MinimumWidth = 160;
+                dgvStudents.Columns["Gender"].FillWeight = 70; dgvStudents.Columns["Gender"].MinimumWidth = 70;
+                dgvStudents.Columns["Class"].FillWeight = 90; dgvStudents.Columns["Class"].MinimumWidth = 90;
+                dgvStudents.Columns["DateOfBirth"].FillWeight = 110; dgvStudents.Columns["DateOfBirth"].MinimumWidth = 110;
+                dgvStudents.Columns["ContactInfo"].FillWeight = 140; dgvStudents.Columns["ContactInfo"].MinimumWidth = 140;
+                dgvStudents.Columns["Address"].FillWeight = 160; dgvStudents.Columns["Address"].MinimumWidth = 160;
+                dgvStudents.Columns["Status"].FillWeight = 90; dgvStudents.Columns["Status"].MinimumWidth = 90;
+
+
+                // Keep the button column a fixed helpful width (doesn't participate in Fill)
+                var actionCol = dgvStudents.Columns["Enroll"];
+                if (actionCol is DataGridViewButtonColumn)
+                {
+                    actionCol.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+                    actionCol.Width = 100;
+                    actionCol.MinimumWidth = 90;
+                }
+
                 //dgvStudents.Columns["DateOfBirth"].DefaultCellStyle.Format = "dd/MM/yyyy";
 
                 // Lock all auto-generated data columns
@@ -172,21 +185,16 @@ namespace SchoolManagementSystem.UserControls
                         HeaderText = "Action",
                         Text = "Enroll",
                         UseColumnTextForButtonValue = true,
-                        Width = 90,
+                        Width = 100,
+                        MinimumWidth = 90,
+                        AutoSizeMode = DataGridViewAutoSizeColumnMode.None,  // ← ADD THIS
                         FlatStyle = FlatStyle.Flat,
                         ReadOnly = false
                     };
-                    btn.DefaultCellStyle.BackColor = EnrollBtnBack;
-                    btn.DefaultCellStyle.ForeColor = EnrollBtnFore;
-                    btn.DefaultCellStyle.SelectionBackColor = EnrollBtnBack;
-                    btn.DefaultCellStyle.SelectionForeColor = EnrollBtnFore;
-                    btn.DefaultCellStyle.Font = new Font(dgvStudents.Font, FontStyle.Bold);
-                    btn.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-                    btn.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+                    // ... rest of styling
                     dgvStudents.Columns.Add(btn);
                 }
 
-                dgvStudents.ScrollBars = ScrollBars.Both;
                 dgvStudents.RowsDefaultCellStyle.BackColor = Color.White;
                 dgvStudents.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(235, 245, 255);
             }
@@ -401,7 +409,7 @@ namespace SchoolManagementSystem.UserControls
         {
             bool has = dgvStudents.SelectedRows.Count > 0;
             btnEdit.Enabled = has && !isEditMode;
-            btnDelete.Enabled = has && !isEditMode && UserRole == "Admin";
+            btnDelete.Enabled = has && !isEditMode && UserRole == "Admin"; // ← visible always, enabled only for Admin
 
         }
 

@@ -113,7 +113,7 @@ namespace SchoolManagementSystem.Forms
                                   && cmbStudents.SelectedValue != DBNull.Value;
 
                 string term = cmbTerm.SelectedItem?.ToString() ?? "";
-
+                      
                 if (hasStudent && !string.IsNullOrEmpty(term))
                 {
                     int studentId = Convert.ToInt32(cmbStudents.SelectedValue);
@@ -195,9 +195,7 @@ namespace SchoolManagementSystem.Forms
                 INNER JOIN Subjects sub ON e.SubjectID = sub.SubjectID
                 WHERE e.StudentID = @StudentID
                 ORDER BY sub.SubjectName";
-
-                    var param = new[] { new SqlParameter("@StudentID", filterStudentId) };
-                    dt = DbHelper.ExecuteQuery(q, param);
+                    dt = DbHelper.ExecuteQuery(q, new[] { new SqlParameter("@StudentID", filterStudentId) });
                 }
                 else
                 {
@@ -212,47 +210,95 @@ namespace SchoolManagementSystem.Forms
                 INNER JOIN Students s   ON e.StudentID = s.StudentID
                 INNER JOIN Subjects sub ON e.SubjectID = sub.SubjectID
                 ORDER BY s.FullName, sub.SubjectName";
-
                     dt = DbHelper.ExecuteQuery(q);
                 }
 
-                // ✅ Clear first to avoid column conflicts
+                // ✅ Step 1 — Bind data first
+                dgvEnrollments.DataSource = null;
                 dgvEnrollments.Columns.Clear();
                 dgvEnrollments.AutoGenerateColumns = true;
                 dgvEnrollments.DataSource = dt;
 
-                // ✅ Hide ID
-               // dgvEnrollments.Columns["EnrollmentID"].Visible = false;
+                // ✅ Step 2 — Hide ID
+                if (dgvEnrollments.Columns.Contains("EnrollmentID"))
+                    dgvEnrollments.Columns["EnrollmentID"].Visible = false;
 
-                // ✅ Friendly headers
-                dgvEnrollments.Columns["StudentName"].HeaderText = "Student";
-                dgvEnrollments.Columns["SubjectName"].HeaderText = "Subject";
-                dgvEnrollments.Columns["EnrollmentDate"].HeaderText = "Enrolled On";
-                dgvEnrollments.Columns["Term"].HeaderText = "Term";
+                // ✅ Step 3 — Friendly headers
+                if (dgvEnrollments.Columns.Contains("StudentName"))
+                    dgvEnrollments.Columns["StudentName"].HeaderText = "Student";
+                if (dgvEnrollments.Columns.Contains("SubjectName"))
+                    dgvEnrollments.Columns["SubjectName"].HeaderText = "Subject";
+                if (dgvEnrollments.Columns.Contains("EnrollmentDate"))
+                {
+                    dgvEnrollments.Columns["EnrollmentDate"].HeaderText = "Enrolled On";
+                    dgvEnrollments.Columns["EnrollmentDate"].DefaultCellStyle.Format = "dd/MM/yyyy";
+                }
+                if (dgvEnrollments.Columns.Contains("Term"))
+                    dgvEnrollments.Columns["Term"].HeaderText = "Term";
 
+                // ✅ Step 4 — Fill weights
+                void SetFill(string name, float weight, int min)
+                {
+                    if (!dgvEnrollments.Columns.Contains(name)) return;
+                    dgvEnrollments.Columns[name].FillWeight = weight;
+                    dgvEnrollments.Columns[name].MinimumWidth = min;
+                }
 
-                // ✅ REPLACE with this — columns stretch to fill grid width:
                 dgvEnrollments.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-                dgvEnrollments.Columns["EnrollmentID"].FillWeight = 60;
-                dgvEnrollments.Columns["StudentName"].FillWeight = 120;
-                dgvEnrollments.Columns["SubjectName"].FillWeight = 120;
-                dgvEnrollments.Columns["EnrollmentDate"].FillWeight = 90;
-                dgvEnrollments.Columns["Term"].FillWeight = 100;
+                SetFill("StudentName", 200, 160);
+                SetFill("SubjectName", 170, 130);
+                SetFill("EnrollmentDate", 120, 100);
+                SetFill("Term", 110, 90);
 
-                // ✅ Date format
-                dgvEnrollments.Columns["EnrollmentDate"].DefaultCellStyle.Format = "dd/MM/yyyy";
+                // ✅ Step 5 — Header colors (safe foreach — no null risk)
+                dgvEnrollments.EnableHeadersVisualStyles = false;
+                dgvEnrollments.ColumnHeadersHeightSizeMode =
+                    DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+                dgvEnrollments.ColumnHeadersHeight = 38;
 
-                // ✅ Scrollbar + settings
-                dgvEnrollments.ScrollBars = ScrollBars.Vertical;
+                foreach (DataGridViewColumn col in dgvEnrollments.Columns)
+                {
+                    col.HeaderCell.Style.ForeColor = Color.White;
+                    col.HeaderCell.Style.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                    col.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+
+                    switch (col.Name)
+                    {
+                        case "StudentName":
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(41, 128, 185); break; // Blue
+                        case "SubjectName":
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(39, 174, 96); break; // Green
+                        case "EnrollmentDate":
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(142, 68, 173); break; // Purple
+                        case "Term":
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(211, 84, 0); break; // Orange
+                        default:
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(44, 62, 80); break; // Navy
+                    }
+                }
+
+                // ✅ Step 6 — Row & grid styling
+                dgvEnrollments.RowTemplate.Height = 30;
+                dgvEnrollments.GridColor = Color.FromArgb(210, 215, 220);
+                dgvEnrollments.BorderStyle = BorderStyle.None;
+                dgvEnrollments.BackgroundColor = Color.White;
+
+                dgvEnrollments.RowsDefaultCellStyle.BackColor = Color.White;
+                dgvEnrollments.RowsDefaultCellStyle.ForeColor = Color.FromArgb(40, 40, 40);
+                dgvEnrollments.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(235, 245, 255);
+                dgvEnrollments.DefaultCellStyle.SelectionBackColor = Color.FromArgb(41, 128, 185);
+                dgvEnrollments.DefaultCellStyle.SelectionForeColor = Color.White;
+                dgvEnrollments.DefaultCellStyle.Font = new Font("Segoe UI", 9f);
+
+                // ✅ Step 7 — Behaviour
+                dgvEnrollments.ScrollBars = ScrollBars.Both;
+                dgvEnrollments.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
+                dgvEnrollments.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
                 dgvEnrollments.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
                 dgvEnrollments.MultiSelect = false;
                 dgvEnrollments.ReadOnly = true;
                 dgvEnrollments.RowHeadersVisible = false;
                 dgvEnrollments.AllowUserToAddRows = false;
-
-                // ✅ Alternate row color
-                dgvEnrollments.AlternatingRowsDefaultCellStyle.BackColor =
-                    Color.FromArgb(235, 245, 255);
             }
             catch (Exception ex)
             {

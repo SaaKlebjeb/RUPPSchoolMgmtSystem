@@ -26,6 +26,7 @@ namespace SchoolManagementSystem.Forms
         public ucDashboard()
         {
             InitializeComponent();
+            LoadAllData();
         }
         // ════════════════════════════════════════════════════════════════════
         // LOAD — wire this in Designer → Events ⚡ → Load → ucDashboard_Load
@@ -35,7 +36,7 @@ namespace SchoolManagementSystem.Forms
             this.BackColor = Color.FromArgb(245, 247, 250);
             this.AutoScroll = true;
             BuildDashboard();
-            LoadAllData();
+            
         }
 
         // ════════════════════════════════════════════════════════════════════
@@ -45,25 +46,42 @@ namespace SchoolManagementSystem.Forms
         {
             this.Controls.Clear();
 
-            int y = 18;
+            // ── Root layout: fills the entire UserControl ──────────────────────
+            var root = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 5,           // header | cards | progress | recent+notEnrolled | padding
+                BackColor = Color.FromArgb(245, 247, 250),
+                Padding = new Padding(16, 12, 16, 12),
+                AutoScroll = true
+            };
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));   // 0 header
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));  // 1 stat cards
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));  // 2 progress
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // 3 grids (takes rest)
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));   // 4 bottom pad
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            this.Controls.Add(root);
 
-            // ── Title ──────────────────────────────────────────────────────
-            Controls.Add(MakeLabel(
+            // ── Row 0: Header ──────────────────────────────────────────────────
+            var pnlHeader = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+
+            pnlHeader.Controls.Add(MakeLabel(
                 "📊  School Management Dashboard",
-                new Point(20, y), new Size(860, 34),
+                new Point(0, 2), new Size(700, 34),
                 new Font("Segoe UI", 15f, FontStyle.Bold),
                 Color.FromArgb(30, 60, 120)));
 
-            Controls.Add(MakeLabel(
+            pnlHeader.Controls.Add(MakeLabel(
                 DateTime.Now.ToString("dddd, dd MMMM yyyy"),
-                new Point(20, y + 38), new Size(500, 20),
+                new Point(0, 40), new Size(500, 20),
                 new Font("Segoe UI", 9f), Color.Gray));
 
-            // ── Refresh button ─────────────────────────────────────────────
             var btnRefresh = new Button
             {
                 Text = "🔄  Refresh",
-                Location = new Point(720, y + 28),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 Size = new Size(110, 30),
                 BackColor = Color.FromArgb(41, 128, 185),
                 ForeColor = Color.White,
@@ -71,33 +89,81 @@ namespace SchoolManagementSystem.Forms
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
+            // Position right-aligned via Anchor once parent is known
+            pnlHeader.Layout += (s, ev) =>
+                btnRefresh.Location = new Point(pnlHeader.Width - btnRefresh.Width, 30);
             btnRefresh.FlatAppearance.BorderSize = 0;
             btnRefresh.Click += (s, ev) => { BuildDashboard(); LoadAllData(); };
-            Controls.Add(btnRefresh);
-            y += 72;
+            pnlHeader.Controls.Add(btnRefresh);
 
-            // ── Row 1: 5 Stat cards ────────────────────────────────────────
-            AddStatCard("👥 Total Students", "0", Color.FromArgb(41, 128, 185), 20, y, "lblStudents");
-            AddStatCard("📚 Total Subjects", "0", Color.FromArgb(39, 174, 96), 192, y, "lblSubjects");
-            AddStatCard("📋 Enrollments", "0", Color.FromArgb(142, 68, 173), 364, y, "lblEnrollments");
-            AddStatCard("✅ Passed", "0", Color.FromArgb(26, 188, 156), 536, y, "lblPassed");
-            AddStatCard("❌ Failed", "0", Color.FromArgb(231, 76, 60), 708, y, "lblFailed");
-            y += 115;
+            root.Controls.Add(pnlHeader, 0, 0);
 
-            // ── Row 2: Progress panels ─────────────────────────────────────
-            var pnlEnroll = MakeSectionPanel(20, y, 415, 115, "📌  Enrollment Status", "pnlEnrollContent");
-            var pnlPass = MakeSectionPanel(450, y, 380, 115, "📈  Pass / Fail Rate", "pnlPassContent");
-            Controls.Add(pnlEnroll);
-            Controls.Add(pnlPass);
-            y += 132;
+            // ── Row 1: 5 Stat cards ────────────────────────────────────────────
+            var cardRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 5,
+                RowCount = 1,
+                BackColor = Color.Transparent
+            };
+            for (int i = 0; i < 5; i++)
+                cardRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
+            cardRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            // ── Row 3: Recent evaluations ──────────────────────────────────
-            var pnlRecent = MakeSectionPanel(20, y, 415, 220, "🕐  Recent Evaluations (Last 8)", "");
+            AddStatCardTo(cardRow, 0, "👥 Total Students", "0", Color.FromArgb(41, 128, 185), "lblStudents");
+            AddStatCardTo(cardRow, 1, "📚 Total Subjects", "0", Color.FromArgb(39, 174, 96), "lblSubjects");
+            AddStatCardTo(cardRow, 2, "📋 Enrollments", "0", Color.FromArgb(142, 68, 173), "lblEnrollments");
+            AddStatCardTo(cardRow, 3, "✅ Passed", "0", Color.FromArgb(26, 188, 156), "lblPassed");
+            AddStatCardTo(cardRow, 4, "❌ Failed", "0", Color.FromArgb(231, 76, 60), "lblFailed");
+
+            root.Controls.Add(cardRow, 0, 1);
+
+            // ── Row 2: Progress panels side-by-side ────────────────────────────
+            var progressRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.Transparent
+            };
+            progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
+            progressRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
+            progressRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+            var pnlEnroll = MakeSectionPanel(0, 0, 0, 0, "📌  Enrollment Status", "pnlEnrollContent");
+            pnlEnroll.Dock = DockStyle.Fill;
+            pnlEnroll.Margin = new Padding(0, 0, 8, 0);
+
+            var pnlPass = MakeSectionPanel(0, 0, 0, 0, "📈  Pass / Fail Rate", "pnlPassContent");
+            pnlPass.Dock = DockStyle.Fill;
+            pnlPass.Margin = new Padding(8, 0, 0, 0);
+
+            progressRow.Controls.Add(pnlEnroll, 0, 0);
+            progressRow.Controls.Add(pnlPass, 1, 0);
+            root.Controls.Add(progressRow, 0, 2);
+
+            // ── Row 3: Recent evaluations + Not enrolled ───────────────────────
+            var bottomRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.Transparent
+            };
+            bottomRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
+            bottomRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
+            bottomRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+            // Recent evaluations panel
+            var pnlRecent = MakeSectionPanel(0, 0, 0, 0, "🕐  Recent Evaluations (Last 8)", "");
+            pnlRecent.Dock = DockStyle.Fill;
+            pnlRecent.Margin = new Padding(0, 0, 8, 0);
+
             var dgvRecent = new DataGridView
             {
                 Name = "dgvRecent",
-                Location = new Point(10, 34),
-                Size = new Size(395, 175),
+                Dock = DockStyle.Fill,
+                Margin = new Padding(6, 34, 6, 6),
                 BackgroundColor = Color.White,
                 BorderStyle = BorderStyle.None,
                 RowHeadersVisible = false,
@@ -117,21 +183,63 @@ namespace SchoolManagementSystem.Forms
             dgvRecent.EnableHeadersVisualStyles = false;
             dgvRecent.DataError += (s, ev) => ev.ThrowException = false;
             pnlRecent.Controls.Add(dgvRecent);
-            Controls.Add(pnlRecent);
+            bottomRow.Controls.Add(pnlRecent, 0, 0);
 
-            // ── Row 3: Not enrolled students ───────────────────────────────
-            var pnlNotEnrolled = MakeSectionPanel(450, y, 380, 220, "⚠️  Students Not Yet Enrolled", "");
+            // Not enrolled panel
+            var pnlNotEnrolled = MakeSectionPanel(0, 0, 0, 0, "⚠️  Students Not Yet Enrolled", "");
+            pnlNotEnrolled.Dock = DockStyle.Fill;
+            pnlNotEnrolled.Margin = new Padding(8, 0, 0, 0);
+
             var lstNotEnrolled = new ListBox
             {
                 Name = "lstNotEnrolled",
-                Location = new Point(10, 34),
-                Size = new Size(360, 175),
+                Dock = DockStyle.Fill,
+                Margin = new Padding(6, 34, 6, 6),
                 Font = new Font("Segoe UI", 9.5f),
                 BorderStyle = BorderStyle.None,
                 BackColor = Color.White
             };
             pnlNotEnrolled.Controls.Add(lstNotEnrolled);
-            Controls.Add(pnlNotEnrolled);
+            bottomRow.Controls.Add(pnlNotEnrolled, 1, 0);
+
+            root.Controls.Add(bottomRow, 0, 3);
+        }
+
+        // ── New stat-card helper that targets a TableLayoutPanel cell ──────────
+        private void AddStatCardTo(TableLayoutPanel parent, int col,
+                                    string title, string value, Color color, string valName)
+        {
+            var card = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(4),
+                BackColor = color
+            };
+
+            var lblVal = new Label
+            {
+                Name = valName,
+                Text = value,
+                Dock = DockStyle.Top,
+                Height = 52,
+                Padding = new Padding(10, 6, 0, 0),
+                Font = new Font("Segoe UI", 26f, FontStyle.Bold),
+                ForeColor = Color.White
+            };
+
+            var lblTitle = new Label
+            {
+                Text = title,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(10, 0, 0, 6),
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = Color.FromArgb(220, Color.White)
+            };
+
+            card.Controls.Add(lblTitle);
+            card.Controls.Add(lblVal);
+            RoundCorners(card, 10);
+            parent.Controls.Add(card, col, 0);
         }
 
         // ════════════════════════════════════════════════════════════════════
@@ -357,28 +465,26 @@ namespace SchoolManagementSystem.Forms
         }
 
         private Panel MakeSectionPanel(int x, int y, int w, int h,
-                                       string title, string contentName)
+                                string title, string contentName)
         {
             var pnl = new Panel
             {
-                Location = new Point(x, y),
-                Size = new Size(w, h),
+                // x/y/w/h ignored when Dock=Fill — kept for signature compat
                 BackColor = Color.White
             };
             RoundCorners(pnl, 8);
 
-            // Title strip
             var strip = new Panel
             {
-                Location = new Point(0, 0),
-                Size = new Size(w, 30),
+                Dock = DockStyle.Top,
+                Height = 30,
                 BackColor = Color.FromArgb(52, 73, 94)
             };
             strip.Controls.Add(new Label
             {
                 Text = title,
                 Location = new Point(10, 6),
-                Size = new Size(w - 20, 20),
+                Size = new Size(600, 20),        // wide enough, strip clips it
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.White
             });
@@ -389,8 +495,8 @@ namespace SchoolManagementSystem.Forms
                 var content = new Panel
                 {
                     Name = contentName,
-                    Location = new Point(10, 34),
-                    Size = new Size(w - 20, h - 40),
+                    Dock = DockStyle.Fill,
+                    Padding = new Padding(6),
                     BackColor = Color.White
                 };
                 pnl.Controls.Add(content);
