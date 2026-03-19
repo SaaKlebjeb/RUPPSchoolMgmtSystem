@@ -56,6 +56,23 @@ namespace SchoolManagementSystem.Forms
             // Add to the same parent as txtPassword (usually the Form itself or a Panel)
             txtPassword.Parent.Controls.Add(_btnTogglePass);
             _btnTogglePass.BringToFront();
+            // ── Style the error label ──────────────────────────────────────────
+            lblMessage.Text = "";
+            lblMessage.Visible = false;
+            lblMessage.AutoSize = false;
+            lblMessage.TextAlign = ContentAlignment.MiddleLeft;
+            lblMessage.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            lblMessage.ForeColor = Color.White;
+            lblMessage.BackColor = Color.FromArgb(192, 0, 0);   // dark red bg
+            lblMessage.Padding = new Padding(8, 0, 0, 0);
+            lblMessage.Height = 30;
+            // Match width and X to the password TextBox
+            lblMessage.Width = txtPassword.Width;
+            lblMessage.Left = txtPassword.Left;
+            // Position it just below the password TextBox
+            lblMessage.Top = txtPassword.Bottom + 6;
+            // Push the login button below the message
+            btnLogin.Top = lblMessage.Bottom + 8;
         }
 
         private void PositionEyeButton()
@@ -87,7 +104,9 @@ namespace SchoolManagementSystem.Forms
         // ────────────────────────────────────────────────────────────────────
         private void btnLogin_Click(object sender, EventArgs e)
         {
+            HideMessage();   // ✅ clear any previous error first
             lblMessage.Text = "";
+           
 
             if (string.IsNullOrWhiteSpace(txtUsername.Text) ||
                 string.IsNullOrWhiteSpace(txtPassword.Text))
@@ -151,8 +170,14 @@ namespace SchoolManagementSystem.Forms
         // ────────────────────────────────────────────────────────────────────
         private void ShowMessage(string msg, Color color)
         {
-            lblMessage.Text = msg;
-            lblMessage.ForeColor = color;
+            lblMessage.Text = "  ❌  " + msg.Replace("❌", "").TrimStart();
+            lblMessage.Visible = true;
+            btnLogin.Top = lblMessage.Bottom + 8;   // button moves down
+        }
+        private void HideMessage()
+        {
+            lblMessage.Visible = false;
+            btnLogin.Top = lblMessage.Top;           // button slides back up
         }
 
         /// <summary>Horizontal shake — visual cue for wrong password.</summary>

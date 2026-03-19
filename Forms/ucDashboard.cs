@@ -26,7 +26,7 @@ namespace SchoolManagementSystem.Forms
         public ucDashboard()
         {
             InitializeComponent();
-            LoadAllData();
+           
         }
         // ════════════════════════════════════════════════════════════════════
         // LOAD — wire this in Designer → Events ⚡ → Load → ucDashboard_Load
@@ -35,8 +35,11 @@ namespace SchoolManagementSystem.Forms
         {
             this.BackColor = Color.FromArgb(245, 247, 250);
             this.AutoScroll = true;
+            this.HorizontalScroll.Maximum = 0;          // ✅ disable horizontal scroll
+            this.AutoScrollMinSize = new Size(0, 600);   // ✅ only vertical minimum
             BuildDashboard();
-            
+            LoadAllData();
+
         }
 
         // ════════════════════════════════════════════════════════════════════
@@ -46,24 +49,30 @@ namespace SchoolManagementSystem.Forms
         {
             this.Controls.Clear();
 
-            // ── Root layout: fills the entire UserControl ──────────────────────
+            // ── Root layout: anchored left/right/top, grows vertically ────────────
             var root = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Location = new Point(0, 0),
+                Width = this.ClientSize.Width,              // ✅ matches UC width — no horizontal overflow
+                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                 ColumnCount = 1,
-                RowCount = 5,           // header | cards | progress | recent+notEnrolled | padding
+                RowCount = 5,
                 BackColor = Color.FromArgb(245, 247, 250),
                 Padding = new Padding(16, 12, 16, 12),
-                AutoScroll = true
+                AutoSize = true,                            // ✅ grows height to trigger vertical scrollbar
+                AutoSizeMode = AutoSizeMode.GrowAndShrink
             };
+
+            // ✅ Keep root width in sync when user resizes the window
+            this.Resize += (s, ev) => root.Width = this.ClientSize.Width;
+
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));   // 0 header
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));  // 1 stat cards
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));  // 2 progress
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // 3 grids (takes rest)
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 350));  // 3 grids ✅ Absolute, NOT Percent
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));   // 4 bottom pad
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             this.Controls.Add(root);
-
             // ── Row 0: Header ──────────────────────────────────────────────────
             var pnlHeader = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
 
