@@ -69,9 +69,17 @@ namespace SchoolManagementSystem.Forms
         private void LoadEvaluationSection()
         {
             var uc = new ucEvaluation();
-             uc.UserRole = CurrentUserRole; // uncomment if ucEvaluation has UserRole
+            uc.UserRole = CurrentUserRole; // uncomment if ucEvaluation has UserRole
             ShowControl(uc);
             HighlightButton(btnEvaluation);
+        }
+
+        private void LoadScoreSection()
+        {
+            var uc = new ucScore();
+            uc.UserRole = CurrentUserRole; // uncomment if ucEvaluation has UserRole
+            ShowControl(uc);
+            HighlightButton(btnScore);
         }
 
         // ════════════════════════════════════════════════
@@ -159,6 +167,11 @@ namespace SchoolManagementSystem.Forms
 
             selectedBtn.BackColor = Color.Navy;  // active
             selectedBtn.ForeColor = Color.Yellow;
+        }
+
+        private void btnScore_Click(object sender, EventArgs e)
+        {
+            LoadScoreSection();
         }
     }
 }

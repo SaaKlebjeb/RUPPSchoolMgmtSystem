@@ -424,19 +424,24 @@ namespace SchoolManagementSystem.Forms
         {
             try
             {
+                // ── In ucEvaluation.cs — replace btnAdd_Click's query only ──────────────
                 string q = @"
-                    SELECT
-                        e.EnrollmentID,
-                        s.FullName      AS StudentName,
-                        sub.SubjectName AS SubjectName,
-                        e.Term
-                    FROM  Enrollments e
-                    INNER JOIN Students  s   ON e.StudentID = s.StudentID
-                    INNER JOIN Subjects  sub ON e.SubjectID = sub.SubjectID
-                    WHERE e.EnrollmentID NOT IN (
-                        SELECT EnrollmentID FROM Evaluations
-                    )
-                    ORDER BY s.FullName, sub.SubjectName";
+                SELECT
+                    e.EnrollmentID,
+                    s.FullName      AS StudentName,
+                    sub.SubjectName AS SubjectName,
+                    e.Term,
+                    ISNULL(e.Class, s.Class) AS Class,
+                    SUBSTRING(e.Term, 1,
+                        CASE WHEN CHARINDEX(' ', e.Term) > 0
+                                THEN CHARINDEX(' ', e.Term) - 1
+                                ELSE LEN(e.Term) END
+                    ) AS AcademicYear
+                FROM  Enrollments e
+                INNER JOIN Students  s   ON e.StudentID = s.StudentID
+                INNER JOIN Subjects  sub ON e.SubjectID = sub.SubjectID
+                WHERE e.EnrollmentID NOT IN (SELECT EnrollmentID FROM Evaluations)
+                ORDER BY s.FullName, sub.SubjectName";
 
                 DataTable dt = DbHelper.ExecuteQuery(q);
 

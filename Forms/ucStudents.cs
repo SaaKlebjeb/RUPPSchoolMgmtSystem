@@ -13,6 +13,9 @@ namespace SchoolManagementSystem.UserControls
         private bool isEditMode = false;
         private int currentStudentId = 0;
         public string UserRole { get; set; } = "";
+        private static readonly string[] _years =
+    { "2024-2025", "2025-2026", "2026-2027", "2027-2028" };
+
 
         private static readonly Color EnrollBtnBack = Color.FromArgb(34, 139, 34);  // Forest Green
         private static readonly Color EnrollBtnFore = Color.White;
@@ -88,21 +91,20 @@ namespace SchoolManagementSystem.UserControls
             cmbGender.Items.AddRange(new string[] { "Male", "Female", "Other" });
             cmbGender.DropDownStyle = ComboBoxStyle.DropDownList;
 
+            cmbAcademicYear.Items.Clear();
+            cmbAcademicYear.Items.AddRange(_years);
+            cmbAcademicYear.DropDownStyle = ComboBoxStyle.DropDownList;
+
             dgvStudents.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             dgvStudents.MultiSelect = false;
             dgvStudents.RowHeadersVisible = false;
             dgvStudents.AllowUserToAddRows = false;
-
             dgvStudents.DataError += (s, e) => e.Cancel = true;
 
-            // ✅ Manual initial state - don't use SetEditMode here
             grpInput.Visible = true;
             grpInput.Enabled = false;
-
             btnSave.Visible = false;
             btnCancel.Visible = false;
-
-            // Buttons always visible, just enable/disable
             btnAdd.Enabled = true;
             btnEdit.Enabled = false;
             btnDelete.Enabled = false;
@@ -117,15 +119,21 @@ namespace SchoolManagementSystem.UserControls
             try
             {
                 string query = @"
-                    SELECT 
-                        s.StudentID, s.FullName, s.Gender, s.Class,
-                        s.DateOfBirth, s.ContactInfo, s.Address,
-                        CASE 
-                            WHEN EXISTS (SELECT 1 FROM Enrollments e WHERE e.StudentID = s.StudentID) 
-                            THEN 'Enrolled' ELSE 'Not Enrolled' 
-                        END AS Status
-                    FROM Students s
-                    ORDER BY s.FullName";
+            SELECT
+                s.StudentID,
+                s.FullName,
+                s.Gender,
+                s.Class,
+                s.AcademicYear,
+                s.DateOfBirth,
+                s.ContactInfo,
+                s.Address,
+                CASE
+                    WHEN EXISTS (SELECT 1 FROM Enrollments e WHERE e.StudentID = s.StudentID)
+                    THEN 'Enrolled' ELSE 'Not Enrolled'
+                END AS Status
+            FROM Students s
+            ORDER BY s.FullName";
 
                 DataTable dt = DbHelper.ExecuteQuery(query);
 
@@ -133,53 +141,36 @@ namespace SchoolManagementSystem.UserControls
                 dgvStudents.AutoGenerateColumns = true;
                 dgvStudents.DataSource = dt;
 
-                dgvStudents.Columns["StudentID"].Visible = true;
+                // Headers
+                dgvStudents.Columns["StudentID"].HeaderText = "ID";
                 dgvStudents.Columns["FullName"].HeaderText = "Full Name";
                 dgvStudents.Columns["Gender"].HeaderText = "Gender";
                 dgvStudents.Columns["Class"].HeaderText = "Class";
+                dgvStudents.Columns["AcademicYear"].HeaderText = "Acad. Year";
                 dgvStudents.Columns["DateOfBirth"].HeaderText = "Date of Birth";
                 dgvStudents.Columns["ContactInfo"].HeaderText = "Contact Info";
                 dgvStudents.Columns["Address"].HeaderText = "Address";
                 dgvStudents.Columns["Status"].HeaderText = "Status";
-                //
-                // In SetupControls() OR end of LoadStudents() after DataSource set
+
+                // Widths
                 dgvStudents.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-                dgvStudents.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None; // faster scrolling
-                dgvStudents.ScrollBars = ScrollBars.Both; // keep both if you can overflow
+                dgvStudents.Columns["StudentID"].FillWeight = 60; dgvStudents.Columns["StudentID"].MinimumWidth = 50;
+                dgvStudents.Columns["FullName"].FillWeight = 170; dgvStudents.Columns["FullName"].MinimumWidth = 150;
+                dgvStudents.Columns["Gender"].FillWeight = 65; dgvStudents.Columns["Gender"].MinimumWidth = 60;
+                dgvStudents.Columns["Class"].FillWeight = 90; dgvStudents.Columns["Class"].MinimumWidth = 80;
+                dgvStudents.Columns["AcademicYear"].FillWeight = 100; dgvStudents.Columns["AcademicYear"].MinimumWidth = 90;
+                dgvStudents.Columns["DateOfBirth"].FillWeight = 110; dgvStudents.Columns["DateOfBirth"].MinimumWidth = 100;
+                dgvStudents.Columns["ContactInfo"].FillWeight = 130; dgvStudents.Columns["ContactInfo"].MinimumWidth = 120;
+                dgvStudents.Columns["Address"].FillWeight = 150; dgvStudents.Columns["Address"].MinimumWidth = 120;
+                dgvStudents.Columns["Status"].FillWeight = 90; dgvStudents.Columns["Status"].MinimumWidth = 80;
 
-                // Optional: wrap long text cells so they can grow vertically (then use DisplayedCellsExceptHeader for rows)
-                dgvStudents.DefaultCellStyle.WrapMode = DataGridViewTriState.False; // or True if you want multi-line
-
-                // After binding (inside LoadStudents, after DataSource):
-                dgvStudents.Columns["StudentID"].FillWeight = 110; dgvStudents.Columns["StudentID"].MinimumWidth = 100;
-                dgvStudents.Columns["FullName"].FillWeight = 170; dgvStudents.Columns["FullName"].MinimumWidth = 160;
-                dgvStudents.Columns["Gender"].FillWeight = 70; dgvStudents.Columns["Gender"].MinimumWidth = 70;
-                dgvStudents.Columns["Class"].FillWeight = 90; dgvStudents.Columns["Class"].MinimumWidth = 90;
-                dgvStudents.Columns["DateOfBirth"].FillWeight = 110; dgvStudents.Columns["DateOfBirth"].MinimumWidth = 110;
-                dgvStudents.Columns["ContactInfo"].FillWeight = 140; dgvStudents.Columns["ContactInfo"].MinimumWidth = 140;
-                dgvStudents.Columns["Address"].FillWeight = 160; dgvStudents.Columns["Address"].MinimumWidth = 160;
-                dgvStudents.Columns["Status"].FillWeight = 90; dgvStudents.Columns["Status"].MinimumWidth = 90;
-
-
-                // Keep the button column a fixed helpful width (doesn't participate in Fill)
-                var actionCol = dgvStudents.Columns["Enroll"];
-                if (actionCol is DataGridViewButtonColumn)
-                {
-                    actionCol.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
-                    actionCol.Width = 100;
-                    actionCol.MinimumWidth = 90;
-                }
-
-                //dgvStudents.Columns["DateOfBirth"].DefaultCellStyle.Format = "dd/MM/yyyy";
-
-                // Lock all auto-generated data columns
                 foreach (DataGridViewColumn col in dgvStudents.Columns)
                     col.ReadOnly = true;
 
-                // Add Enroll button column (ReadOnly = false so clicks fire)
+                // Enroll button column
                 if (!dgvStudents.Columns.Contains("Enroll"))
                 {
-                    var btn = new DataGridViewButtonColumn
+                    dgvStudents.Columns.Add(new DataGridViewButtonColumn
                     {
                         Name = "Enroll",
                         HeaderText = "Action",
@@ -187,14 +178,14 @@ namespace SchoolManagementSystem.UserControls
                         UseColumnTextForButtonValue = true,
                         Width = 100,
                         MinimumWidth = 90,
-                        AutoSizeMode = DataGridViewAutoSizeColumnMode.None,  // ← ADD THIS
+                        AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
                         FlatStyle = FlatStyle.Flat,
                         ReadOnly = false
-                    };
-                    // ... rest of styling
-                    dgvStudents.Columns.Add(btn);
+                    });
                 }
 
+                dgvStudents.ScrollBars = ScrollBars.Both;
+                dgvStudents.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
                 dgvStudents.RowsDefaultCellStyle.BackColor = Color.White;
                 dgvStudents.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(235, 245, 255);
             }
@@ -203,6 +194,7 @@ namespace SchoolManagementSystem.UserControls
                 MessageBox.Show("Error loading students: " + ex.Message,
                                 "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        
         }
 
         // ────────────────────────────────────────────────────────────────────
@@ -233,6 +225,7 @@ namespace SchoolManagementSystem.UserControls
             txtFullName.Clear();
             dtpDateOfBirth.Value = DateTime.Today;
             cmbGender.SelectedIndex = -1;
+            cmbAcademicYear.SelectedIndex = -1;
             txtClass.Clear();
             txtContact.Clear();
             txtAddress.Clear();
@@ -241,7 +234,6 @@ namespace SchoolManagementSystem.UserControls
         private void LoadSelectedStudentIntoForm()
         {
             if (dgvStudents.SelectedRows.Count == 0) return;
-
             var row = dgvStudents.SelectedRows[0];
             var rawId = row.Cells["StudentID"].Value;
             if (rawId == null || rawId == DBNull.Value) return;
@@ -250,11 +242,12 @@ namespace SchoolManagementSystem.UserControls
             txtFullName.Text = row.Cells["FullName"].Value?.ToString() ?? "";
             cmbGender.Text = row.Cells["Gender"].Value?.ToString() ?? "";
             txtClass.Text = row.Cells["Class"].Value?.ToString() ?? "";
+            cmbAcademicYear.Text = row.Cells["AcademicYear"].Value?.ToString() ?? "";
             txtContact.Text = row.Cells["ContactInfo"].Value?.ToString() ?? "";
             txtAddress.Text = row.Cells["Address"].Value?.ToString() ?? "";
             dtpDateOfBirth.Value = row.Cells["DateOfBirth"].Value is DBNull
-                                   ? DateTime.Today
-                                   : Convert.ToDateTime(row.Cells["DateOfBirth"].Value);
+                                            ? DateTime.Today
+                                            : Convert.ToDateTime(row.Cells["DateOfBirth"].Value);
         }
 
         // ────────────────────────────────────────────────────────────────────
@@ -266,15 +259,19 @@ namespace SchoolManagementSystem.UserControls
             {
                 MessageBox.Show("Full Name is required.", "Validation",
                                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtFullName.Focus();
-                return false;
+                txtFullName.Focus(); return false;
             }
             if (cmbGender.SelectedIndex == -1)
             {
                 MessageBox.Show("Please select a Gender.", "Validation",
                                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                cmbGender.Focus();
-                return false;
+                cmbGender.Focus(); return false;
+            }
+            if (cmbAcademicYear.SelectedIndex == -1)
+            {
+                MessageBox.Show("Please select an Academic Year.", "Validation",
+                                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cmbAcademicYear.Focus(); return false;
             }
             return true;
         }
@@ -342,7 +339,6 @@ namespace SchoolManagementSystem.UserControls
         private void btnSave_Click(object sender, EventArgs e)
         {
             if (!ValidateInput()) return;
-
             try
             {
                 string query;
@@ -351,39 +347,42 @@ namespace SchoolManagementSystem.UserControls
                 if (currentStudentId == 0)
                 {
                     query = @"INSERT INTO Students
-                                  (FullName, DateOfBirth, Gender, Class, ContactInfo, Address)
-                              VALUES
-                                  (@FullName, @DateOfBirth, @Gender, @Class, @ContactInfo, @Address)";
+                          (FullName, DateOfBirth, Gender, Class, AcademicYear, ContactInfo, Address)
+                      VALUES
+                          (@FullName, @DateOfBirth, @Gender, @Class, @AcademicYear, @ContactInfo, @Address)";
                     param = new[]
                     {
-                        new SqlParameter("@FullName",    txtFullName.Text.Trim()),
-                        new SqlParameter("@DateOfBirth", dtpDateOfBirth.Value.Date),
-                        new SqlParameter("@Gender",      cmbGender.Text),
-                        new SqlParameter("@Class",       txtClass.Text.Trim()),
-                        new SqlParameter("@ContactInfo", txtContact.Text.Trim()),
-                        new SqlParameter("@Address",     txtAddress.Text.Trim())
-                    };
+                new SqlParameter("@FullName",      txtFullName.Text.Trim()),
+                new SqlParameter("@DateOfBirth",   dtpDateOfBirth.Value.Date),
+                new SqlParameter("@Gender",        cmbGender.Text),
+                new SqlParameter("@Class",         txtClass.Text.Trim()),
+                new SqlParameter("@AcademicYear",  cmbAcademicYear.Text),
+                new SqlParameter("@ContactInfo",   txtContact.Text.Trim()),
+                new SqlParameter("@Address",       txtAddress.Text.Trim())
+            };
                 }
                 else
                 {
                     query = @"UPDATE Students SET
-                                  FullName    = @FullName,
-                                  DateOfBirth = @DateOfBirth,
-                                  Gender      = @Gender,
-                                  Class       = @Class,
-                                  ContactInfo = @ContactInfo,
-                                  Address     = @Address
-                              WHERE StudentID = @StudentID";
+                          FullName     = @FullName,
+                          DateOfBirth  = @DateOfBirth,
+                          Gender       = @Gender,
+                          Class        = @Class,
+                          AcademicYear = @AcademicYear,
+                          ContactInfo  = @ContactInfo,
+                          Address      = @Address
+                      WHERE StudentID = @StudentID";
                     param = new[]
                     {
-                        new SqlParameter("@FullName",    txtFullName.Text.Trim()),
-                        new SqlParameter("@DateOfBirth", dtpDateOfBirth.Value.Date),
-                        new SqlParameter("@Gender",      cmbGender.Text),
-                        new SqlParameter("@Class",       txtClass.Text.Trim()),
-                        new SqlParameter("@ContactInfo", txtContact.Text.Trim()),
-                        new SqlParameter("@Address",     txtAddress.Text.Trim()),
-                        new SqlParameter("@StudentID",   currentStudentId)
-                    };
+                new SqlParameter("@FullName",      txtFullName.Text.Trim()),
+                new SqlParameter("@DateOfBirth",   dtpDateOfBirth.Value.Date),
+                new SqlParameter("@Gender",        cmbGender.Text),
+                new SqlParameter("@Class",         txtClass.Text.Trim()),
+                new SqlParameter("@AcademicYear",  cmbAcademicYear.Text),
+                new SqlParameter("@ContactInfo",   txtContact.Text.Trim()),
+                new SqlParameter("@Address",       txtAddress.Text.Trim()),
+                new SqlParameter("@StudentID",     currentStudentId)
+            };
                 }
 
                 DbHelper.ExecuteNonQuery(query, param);

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
 using System.Drawing;
@@ -27,14 +28,23 @@ namespace SchoolManagementSystem.Forms
         {
             _loading = true;
 
-            LoadTermCombo();        // term first (needed by subject filter)
-            LoadStudentsCombo();    // then students
-            LoadSubjectsCombo();    // subjects (no filter yet - no student selected)
-            LoadEnrollmentsGrid();  // show all enrollments
+            // Populate class suggestions (editable combo — teacher can type custom)
+            cmbClass.Items.Clear();
+            cmbClass.Items.AddRange(new object[]
+            {
+        "Grade 7A","Grade 7B","Grade 8A","Grade 8B",
+        "Grade 9A","Grade 9B","Grade 10A","Grade 10B",
+        "Grade 11A","Grade 11B","Grade 12A","Grade 12B"
+            });
+            cmbClass.DropDownStyle = ComboBoxStyle.DropDown;
+
+            LoadTermCombo();
+            LoadStudentsCombo();
+            LoadSubjectsCombo();
+            LoadEnrollmentsGrid();
 
             _loading = false;
 
-            // Role restriction
             if (UserRole != "Admin")
             {
                 btnRemoveEnrollment.Visible = false;
@@ -180,54 +190,45 @@ namespace SchoolManagementSystem.Forms
             try
             {
                 DataTable dt;
+                string baseQ = @"
+            SELECT
+                e.EnrollmentID,
+                s.FullName      AS StudentName,
+                sub.SubjectName AS SubjectName,
+                e.Class,
+                e.EnrollmentDate,
+                e.Term
+            FROM  Enrollments e
+            INNER JOIN Students s   ON e.StudentID = s.StudentID
+            INNER JOIN Subjects sub ON e.SubjectID = sub.SubjectID
+            {WHERE}
+            ORDER BY s.FullName, sub.SubjectName";
 
                 if (filterStudentId > 0)
                 {
-                    string q = @"
-                SELECT 
-                    e.EnrollmentID,
-                    s.FullName      AS StudentName,
-                    sub.SubjectName AS SubjectName,
-                    e.EnrollmentDate,
-                    e.Term
-                FROM  Enrollments e
-                INNER JOIN Students s   ON e.StudentID = s.StudentID
-                INNER JOIN Subjects sub ON e.SubjectID = sub.SubjectID
-                WHERE e.StudentID = @StudentID
-                ORDER BY sub.SubjectName";
-                    dt = DbHelper.ExecuteQuery(q, new[] { new SqlParameter("@StudentID", filterStudentId) });
+                    dt = DbHelper.ExecuteQuery(
+                        baseQ.Replace("{WHERE}", "WHERE e.StudentID = @StudentID"),
+                        new[] { new SqlParameter("@StudentID", filterStudentId) });
                 }
                 else
                 {
-                    string q = @"
-                SELECT 
-                    e.EnrollmentID,
-                    s.FullName      AS StudentName,
-                    sub.SubjectName AS SubjectName,
-                    e.EnrollmentDate,
-                    e.Term
-                FROM  Enrollments e
-                INNER JOIN Students s   ON e.StudentID = s.StudentID
-                INNER JOIN Subjects sub ON e.SubjectID = sub.SubjectID
-                ORDER BY s.FullName, sub.SubjectName";
-                    dt = DbHelper.ExecuteQuery(q);
+                    dt = DbHelper.ExecuteQuery(baseQ.Replace("{WHERE}", ""));
                 }
 
-                // ✅ Step 1 — Bind data first
                 dgvEnrollments.DataSource = null;
                 dgvEnrollments.Columns.Clear();
                 dgvEnrollments.AutoGenerateColumns = true;
                 dgvEnrollments.DataSource = dt;
 
-                // ✅ Step 2 — Hide ID
                 if (dgvEnrollments.Columns.Contains("EnrollmentID"))
                     dgvEnrollments.Columns["EnrollmentID"].Visible = false;
 
-                // ✅ Step 3 — Friendly headers
                 if (dgvEnrollments.Columns.Contains("StudentName"))
                     dgvEnrollments.Columns["StudentName"].HeaderText = "Student";
                 if (dgvEnrollments.Columns.Contains("SubjectName"))
                     dgvEnrollments.Columns["SubjectName"].HeaderText = "Subject";
+                if (dgvEnrollments.Columns.Contains("Class"))
+                    dgvEnrollments.Columns["Class"].HeaderText = "Class";
                 if (dgvEnrollments.Columns.Contains("EnrollmentDate"))
                 {
                     dgvEnrollments.Columns["EnrollmentDate"].HeaderText = "Enrolled On";
@@ -236,64 +237,56 @@ namespace SchoolManagementSystem.Forms
                 if (dgvEnrollments.Columns.Contains("Term"))
                     dgvEnrollments.Columns["Term"].HeaderText = "Term";
 
-                // ✅ Step 4 — Fill weights
+                dgvEnrollments.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
                 void SetFill(string name, float weight, int min)
                 {
                     if (!dgvEnrollments.Columns.Contains(name)) return;
                     dgvEnrollments.Columns[name].FillWeight = weight;
                     dgvEnrollments.Columns[name].MinimumWidth = min;
                 }
+                SetFill("StudentName", 190, 150);
+                SetFill("SubjectName", 160, 120);
+                SetFill("Class", 100, 90);
+                SetFill("EnrollmentDate", 110, 90);
+                SetFill("Term", 100, 80);
 
-                dgvEnrollments.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-                SetFill("StudentName", 200, 160);
-                SetFill("SubjectName", 170, 130);
-                SetFill("EnrollmentDate", 120, 100);
-                SetFill("Term", 110, 90);
+                // ✅ CORRECT — Dictionary defined ONCE, outside the loop
+                var enrollHeaderColors = new Dictionary<string, Color>
+                {
+                    { "StudentName",    Color.FromArgb(41, 128, 185) },
+                    { "SubjectName",    Color.FromArgb(39, 174, 96)  },
+                    { "Class",          Color.FromArgb(142, 68, 173) },
+                    { "EnrollmentDate", Color.FromArgb(211, 84, 0)   },
+                    { "Term",           Color.FromArgb(22, 160, 133) }
+                };
 
-                // ✅ Step 5 — Header colors (safe foreach — no null risk)
                 dgvEnrollments.EnableHeadersVisualStyles = false;
-                dgvEnrollments.ColumnHeadersHeightSizeMode =
-                    DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+                dgvEnrollments.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
                 dgvEnrollments.ColumnHeadersHeight = 38;
 
+                // ✅ ONE single loop — no nesting
                 foreach (DataGridViewColumn col in dgvEnrollments.Columns)
                 {
                     col.HeaderCell.Style.ForeColor = Color.White;
                     col.HeaderCell.Style.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
                     col.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
 
-                    switch (col.Name)
-                    {
-                        case "StudentName":
-                            col.HeaderCell.Style.BackColor = Color.FromArgb(41, 128, 185); break; // Blue
-                        case "SubjectName":
-                            col.HeaderCell.Style.BackColor = Color.FromArgb(39, 174, 96); break; // Green
-                        case "EnrollmentDate":
-                            col.HeaderCell.Style.BackColor = Color.FromArgb(142, 68, 173); break; // Purple
-                        case "Term":
-                            col.HeaderCell.Style.BackColor = Color.FromArgb(211, 84, 0); break; // Orange
-                        default:
-                            col.HeaderCell.Style.BackColor = Color.FromArgb(44, 62, 80); break; // Navy
-                    }
+                    Color headerColor;
+                    col.HeaderCell.Style.BackColor = enrollHeaderColors.TryGetValue(col.Name, out headerColor)
+                        ? headerColor
+                        : Color.FromArgb(44, 62, 80); // default navy
                 }
 
-                // ✅ Step 6 — Row & grid styling
                 dgvEnrollments.RowTemplate.Height = 30;
                 dgvEnrollments.GridColor = Color.FromArgb(210, 215, 220);
                 dgvEnrollments.BorderStyle = BorderStyle.None;
                 dgvEnrollments.BackgroundColor = Color.White;
-
                 dgvEnrollments.RowsDefaultCellStyle.BackColor = Color.White;
-                dgvEnrollments.RowsDefaultCellStyle.ForeColor = Color.FromArgb(40, 40, 40);
                 dgvEnrollments.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(235, 245, 255);
                 dgvEnrollments.DefaultCellStyle.SelectionBackColor = Color.FromArgb(41, 128, 185);
                 dgvEnrollments.DefaultCellStyle.SelectionForeColor = Color.White;
                 dgvEnrollments.DefaultCellStyle.Font = new Font("Segoe UI", 9f);
-
-                // ✅ Step 7 — Behaviour
                 dgvEnrollments.ScrollBars = ScrollBars.Both;
-                dgvEnrollments.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
-                dgvEnrollments.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
                 dgvEnrollments.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
                 dgvEnrollments.MultiSelect = false;
                 dgvEnrollments.ReadOnly = true;
@@ -312,6 +305,7 @@ namespace SchoolManagementSystem.Forms
         // ════════════════════════════════════════════════
         private void cmbStudents_SelectedIndexChanged(object sender, EventArgs e)
         {
+
             if (_loading) return;
 
             bool hasStudent = cmbStudents.SelectedIndex > 0
@@ -321,14 +315,25 @@ namespace SchoolManagementSystem.Forms
             if (hasStudent)
             {
                 int studentId = Convert.ToInt32(cmbStudents.SelectedValue);
-                LoadEnrollmentsGrid(studentId); // filter grid to this student
+
+                // Pre-fill class from the student's own Class field
+                try
+                {
+                    object cls = DbHelper.ExecuteScalar(
+                        "SELECT Class FROM Students WHERE StudentID = @id",
+                        new[] { new SqlParameter("@id", studentId) });
+                    cmbClass.Text = cls != null && cls != DBNull.Value ? cls.ToString() : "";
+                }
+                catch { /* non-critical */ }
+
+                LoadEnrollmentsGrid(studentId);
             }
             else
             {
-                LoadEnrollmentsGrid(); // show all
+                cmbClass.Text = "";
+                LoadEnrollmentsGrid();
             }
 
-            // Re-filter subjects for new student
             LoadSubjectsCombo();
         }
 
@@ -350,78 +355,68 @@ namespace SchoolManagementSystem.Forms
         // ════════════════════════════════════════════════
         private void btnEnroll_Click(object sender, EventArgs e)
         {
-            // Validate student
-            if (cmbStudents.SelectedIndex <= 0
-                || cmbStudents.SelectedValue == null
-                || cmbStudents.SelectedValue == DBNull.Value)
+            if (cmbStudents.SelectedIndex <= 0 || cmbStudents.SelectedValue == null
+        || cmbStudents.SelectedValue == DBNull.Value)
             {
                 MessageBox.Show("Please select a Student.", "Validation",
                                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                cmbStudents.Focus();
-                return;
+                cmbStudents.Focus(); return;
             }
-
-            // Validate subject
-            if (cmbSubjects.SelectedIndex <= 0
-                || cmbSubjects.SelectedValue == null
+            if (cmbSubjects.SelectedIndex <= 0 || cmbSubjects.SelectedValue == null
                 || cmbSubjects.SelectedValue == DBNull.Value)
             {
                 MessageBox.Show("Please select a Subject.", "Validation",
                                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                cmbSubjects.Focus();
-                return;
+                cmbSubjects.Focus(); return;
             }
-
-            // Validate term
             if (cmbTerm.SelectedIndex == -1)
             {
                 MessageBox.Show("Please select a Term.", "Validation",
                                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                cmbTerm.Focus();
-                return;
+                cmbTerm.Focus(); return;
+            }
+            if (string.IsNullOrWhiteSpace(cmbClass.Text))
+            {
+                MessageBox.Show("Please enter or select a Class.", "Validation",
+                                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cmbClass.Focus(); return;
             }
 
             int studentId = Convert.ToInt32(cmbStudents.SelectedValue);
             int subjectId = Convert.ToInt32(cmbSubjects.SelectedValue);
             string term = cmbTerm.SelectedItem.ToString();
+            string cls = cmbClass.Text.Trim();
             string studentName = cmbStudents.Text;
             string subjectName = cmbSubjects.Text;
 
-            // Confirm
             if (MessageBox.Show(
                 $"Confirm Enrollment?\n\n" +
                 $"Student : {studentName}\n" +
                 $"Subject : {subjectName}\n" +
+                $"Class   : {cls}\n" +
                 $"Term    : {term}",
-                "Confirm",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question) != DialogResult.Yes)
+                "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
 
-            // Insert
             try
             {
-                string insertQuery = @"
-                    INSERT INTO Enrollments (StudentID, SubjectID, EnrollmentDate, Term)
-                    VALUES (@StudentID, @SubjectID, @EnrollmentDate, @Term)";
+                DbHelper.ExecuteNonQuery(@"
+            INSERT INTO Enrollments (StudentID, SubjectID, EnrollmentDate, Term, Class)
+            VALUES (@StudentID, @SubjectID, @EnrollmentDate, @Term, @Class)",
+                    new[]
+                    {
+                new SqlParameter("@StudentID",      studentId),
+                new SqlParameter("@SubjectID",      subjectId),
+                new SqlParameter("@EnrollmentDate", DateTime.Today),
+                new SqlParameter("@Term",           term),
+                new SqlParameter("@Class",          cls)
+                    });
 
-                var insertParams = new[]
-                {
-                    new SqlParameter("@StudentID",      studentId),
-                    new SqlParameter("@SubjectID",      subjectId),
-                    new SqlParameter("@EnrollmentDate", DateTime.Today),
-                    new SqlParameter("@Term",           term)
-                };
-
-                DbHelper.ExecuteNonQuery(insertQuery, insertParams);
-
-                // Refresh grid and subject combo for this student
                 LoadEnrollmentsGrid(studentId);
-                LoadSubjectsCombo(); // removes the just-enrolled subject from list
+                LoadSubjectsCombo();
 
-                MessageBox.Show(
-                    $"{studentName} enrolled in {subjectName} successfully!",
-                    "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show($"{studentName} enrolled in {subjectName} successfully!",
+                                "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {

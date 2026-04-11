@@ -105,6 +105,12 @@
     <Compile Include="Forms\ucEvaluation.Designer.cs">
       <DependentUpon>ucEvaluation.cs</DependentUpon>
     </Compile>
+    <Compile Include="Forms\ucScore.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Forms\ucScore.Designer.cs">
+      <DependentUpon>ucScore.cs</DependentUpon>
+    </Compile>
     <Compile Include="Forms\ucStudents.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -149,6 +155,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Forms\ucEvaluation.resx">
       <DependentUpon>ucEvaluation.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Forms\ucScore.resx">
+      <DependentUpon>ucScore.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Forms\ucStudents.resx">
       <DependentUpon>ucStudents.cs</DependentUpon>

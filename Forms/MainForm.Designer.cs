@@ -41,6 +41,7 @@ namespace SchoolManagementSystem.Forms
             this.lblWelcome = new System.Windows.Forms.Label();
             this.label1 = new System.Windows.Forms.Label();
             this.pnlContent = new System.Windows.Forms.Panel();
+            this.btnScore = new System.Windows.Forms.Button();
             this.pnlMenu.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.picBox)).BeginInit();
             this.panel2.SuspendLayout();
@@ -49,6 +50,7 @@ namespace SchoolManagementSystem.Forms
             // pnlMenu
             // 
             this.pnlMenu.BackColor = System.Drawing.SystemColors.Highlight;
+            this.pnlMenu.Controls.Add(this.btnScore);
             this.pnlMenu.Controls.Add(this.btnEvaluation);
             this.pnlMenu.Controls.Add(this.btnEnrollment);
             this.pnlMenu.Controls.Add(this.btnStudents);
@@ -65,7 +67,7 @@ namespace SchoolManagementSystem.Forms
             // 
             this.btnEvaluation.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnEvaluation.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnEvaluation.Location = new System.Drawing.Point(21, 450);
+            this.btnEvaluation.Location = new System.Drawing.Point(21, 515);
             this.btnEvaluation.Name = "btnEvaluation";
             this.btnEvaluation.Size = new System.Drawing.Size(223, 44);
             this.btnEvaluation.TabIndex = 5;
@@ -171,6 +173,18 @@ namespace SchoolManagementSystem.Forms
             this.pnlContent.Size = new System.Drawing.Size(1216, 586);
             this.pnlContent.TabIndex = 2;
             // 
+            // btnScore
+            // 
+            this.btnScore.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnScore.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.btnScore.Location = new System.Drawing.Point(21, 451);
+            this.btnScore.Name = "btnScore";
+            this.btnScore.Size = new System.Drawing.Size(223, 44);
+            this.btnScore.TabIndex = 6;
+            this.btnScore.Text = "Score";
+            this.btnScore.UseVisualStyleBackColor = true;
+            this.btnScore.Click += new System.EventHandler(this.btnScore_Click);
+            // 
             // MainForm
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(9F, 20F);
@@ -203,5 +217,6 @@ namespace SchoolManagementSystem.Forms
         private System.Windows.Forms.Button btnStudents;
         private System.Windows.Forms.Button btnSubjects;
         private System.Windows.Forms.Panel pnlContent;
+        private System.Windows.Forms.Button btnScore;
     }
 }
