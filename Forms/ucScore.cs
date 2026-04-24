@@ -16,6 +16,8 @@ namespace SchoolManagementSystem.Forms
     {
         public string UserRole { get; set; } = "";
         private SplitContainer _splitter;
+        private Label lblDuplicateWarning;
+
         public ucScore()
         {
             InitializeComponent();
@@ -30,13 +32,20 @@ namespace SchoolManagementSystem.Forms
         private int _currentScoreId = 0;
 
         private static readonly string[] AcademicYears =
-            { "2024-2025", "2025-2026", "2026-2027", "2027-2028" };
+        {
+            "Y1 2024-2025 ",
+            "Y2 2025-2026 ",
+            "Y3 2026-2027 ",
+            "Y4 2027-2028 ",
+        };
+
+
 
         private static readonly string[] Terms =
-            { "T1", "T2", "T3" };
+            { "T1", "T2" };
 
         private static readonly string[] ScoreTypes =
-            { "Midterm", "Final", "Quiz", "Assignment", "Project" };
+            { "Midterm", "Final"};
 
         // Grade: score >= min → grade label
         private static readonly (decimal Min, string Grade, Color Colour)[] GradeScale =
@@ -69,7 +78,7 @@ namespace SchoolManagementSystem.Forms
         private DataGridView dgvScores;
 
         // Buttons
-        private Button btnAdd, btnEdit, btnDelete, btnSave, btnCancel, btnRefresh;
+        private Button btnAdd, btnEdit, btnDelete, btnSave, btnCancel, btnRefresh, btnPrint;
         private Label lblSummary;
 
         // ══════════════════════════════════════════════════════════════════
@@ -115,18 +124,19 @@ namespace SchoolManagementSystem.Forms
             btnDelete = MakeBtn("✖  Delete", Color.FromArgb(192, 57, 43), 214);
             btnSave = MakeBtn("✔  Save", Color.FromArgb(22, 160, 133), 317);
             btnCancel = MakeBtn("✕  Cancel", Color.FromArgb(127, 140, 141), 420);
+            btnPrint = MakeBtn("🖨  Print", Color.FromArgb(52, 73, 94), 523);
 
             lblSummary = new Label
             {
-                Location = new Point(530, 6),
-                Size = new Size(600, 22),
+                Location = new Point(630, 6),
+                Size = new Size(500, 22),
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(44, 62, 80),
                 Text = ""
             };
 
             pnlBottom.Controls.AddRange(new Control[]
-                { btnAdd, btnEdit, btnDelete, btnSave, btnCancel, lblSummary });
+                { btnAdd, btnEdit, btnDelete, btnSave, btnCancel, btnPrint, lblSummary });
 
             // ── TOP FILTER BAR ────────────────────────────────────────────
             var pnlTop = new Panel
@@ -211,6 +221,22 @@ namespace SchoolManagementSystem.Forms
             };
             tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
             tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            // ✅ Duplicate warning label — spans both columns
+            lblDuplicateWarning = new Label
+            {
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = Color.White,
+                BackColor = Color.FromArgb(192, 57, 43), // red
+                Padding = new Padding(8, 0, 0, 0),
+                Margin = new Padding(0, 2, 0, 4),
+                Visible = false,  // hidden by default
+                Text = ""
+            };
+            tbl.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tbl.Controls.Add(lblDuplicateWarning);
+            tbl.SetColumnSpan(lblDuplicateWarning, 2);
 
             Label IL(string t) => new Label
             {
@@ -343,6 +369,7 @@ namespace SchoolManagementSystem.Forms
             this.ResumeLayout(false);
 
             // ── WIRE EVENTS ───────────────────────────────────────────────
+            // ── WIRE EVENTS ───────────────────────────────────────────────────
             this.Load += ucScore_Load;
 
             btnAdd.Click += btnAdd_Click;
@@ -351,9 +378,17 @@ namespace SchoolManagementSystem.Forms
             btnSave.Click += btnSave_Click;
             btnCancel.Click += btnCancel_Click;
             btnRefresh.Click += btnRefresh_Click;
+            btnPrint.Click += btnPrint_Click;
 
             nudScore.ValueChanged += (s, e) => UpdateGradePreview();
+
+            // ✅ Wire CheckDuplicate to every field that forms the unique key
             cmbStudent.SelectedIndexChanged += cmbStudent_SelectedIndexChanged;
+            cmbSubject.SelectedIndexChanged += (s, e) => CheckDuplicate();
+            cmbAcademicYear.SelectedIndexChanged += (s, e) => CheckDuplicate();
+            cmbTerm.SelectedIndexChanged += (s, e) => CheckDuplicate();
+            cmbScoreType.SelectedIndexChanged += (s, e) => CheckDuplicate();  // ← most important trigger
+
             dgvScores.SelectionChanged += dgvScores_SelectionChanged;
             dgvScores.CellFormatting += dgvScores_CellFormatting;
             dgvScores.DataError += (s, ev) => ev.ThrowException = false;
@@ -362,6 +397,83 @@ namespace SchoolManagementSystem.Forms
             cmbFilterSubject.SelectedIndexChanged += (s, e) => { if (!_loading) ApplyFilter(); };
             cmbFilterYear.SelectedIndexChanged += (s, e) => { if (!_loading) ApplyFilter(); };
             cmbFilterTerm.SelectedIndexChanged += (s, e) => { if (!_loading) ApplyFilter(); };
+        }
+        // ══════════════════════════════════════════════════════════════════
+        // REAL-TIME DUPLICATE CHECK
+        // ══════════════════════════════════════════════════════════════════
+        private void CheckDuplicate()
+        {
+            // Only check when in add/edit mode and required fields are filled
+            if (!_isEditMode) return;
+
+            lblDuplicateWarning.Visible = false;
+            lblDuplicateWarning.Text = "";
+
+            // Need all key fields to be selected before we can check
+            if (cmbStudent.SelectedValue == null ||
+                cmbStudent.SelectedValue == DBNull.Value ||
+                cmbSubject.SelectedValue == null ||
+                cmbSubject.SelectedValue == DBNull.Value ||
+                cmbAcademicYear.SelectedIndex < 0 ||
+                cmbTerm.SelectedIndex < 0 ||
+                cmbScoreType.SelectedIndex < 0)
+                return;
+
+            try
+            {
+                int studentId = Convert.ToInt32(cmbStudent.SelectedValue);
+                int subjectId = Convert.ToInt32(cmbSubject.SelectedValue);
+                string year = cmbAcademicYear.Text.Trim();
+                string term = cmbTerm.Text.Trim();
+                string scoreType = cmbScoreType.Text.Trim();
+
+                // On EDIT mode — exclude the current record from duplicate check
+                string excludeClause = _currentScoreId > 0
+                    ? " AND ScoreID <> @CurrentID"
+                    : "";
+
+                var paramList = new List<SqlParameter>
+        {
+            new SqlParameter("@SID",   studentId),
+            new SqlParameter("@SUBID", subjectId),
+            new SqlParameter("@Year",  year),
+            new SqlParameter("@Term",  term),
+            new SqlParameter("@Type",  scoreType)
+        };
+                if (_currentScoreId > 0)
+                    paramList.Add(new SqlParameter("@CurrentID", _currentScoreId));
+
+                int count = Convert.ToInt32(DbHelper.ExecuteScalar(
+                    $@"SELECT COUNT(*) FROM Scores
+               WHERE StudentID    = @SID
+                 AND SubjectID    = @SUBID
+                 AND AcademicYear = @Year
+                 AND Term         = @Term
+                 AND ScoreType    = @Type
+                 {excludeClause}",
+                    paramList.ToArray()));
+
+                if (count > 0)
+                {
+                    // ✅ Show real-time warning immediately
+                    string student = cmbStudent.Text;
+                    string subject = cmbSubject.Text;
+                    lblDuplicateWarning.Text =
+                        $"⚠  Score already exists for {student} / {subject} / {scoreType} ({term})." +
+                        $"  Use Edit to update it.";
+                    lblDuplicateWarning.Visible = true;
+
+                    // Also disable Save to prevent accidental overwrite
+                    btnSave.Enabled = false;
+                }
+                else
+                {
+                    // ✅ All clear — hide warning and re-enable Save
+                    lblDuplicateWarning.Visible = false;
+                    btnSave.Enabled = true;
+                }
+            }
+            catch { /* non-critical — save button still guards */ }
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -403,6 +515,8 @@ namespace SchoolManagementSystem.Forms
             btnEdit.Visible = isAdmin || isTeacher;
             btnDelete.Visible = true;
             btnDelete.Enabled = isAdmin;
+            btnPrint.Visible = true;
+            btnPrint.Enabled = GridPrintHelper.HasPrintableContent(dgvScores);
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -412,16 +526,23 @@ namespace SchoolManagementSystem.Forms
         {
             try
             {
-                // Students
-                DataTable dtS = DbHelper.ExecuteQuery(
-                    "SELECT StudentID, FullName FROM Students ORDER BY FullName");
+                // ✅ BEFORE — loaded ALL students (wrong)
+                // "SELECT StudentID, FullName FROM Students ORDER BY FullName"
+
+                // ✅ AFTER — only students who have at least one enrollment
+                DataTable dtS = DbHelper.ExecuteQuery(@"
+            SELECT DISTINCT s.StudentID, s.FullName
+            FROM   Students s
+            INNER JOIN Enrollments e ON e.StudentID = s.StudentID
+            ORDER  BY s.FullName");
+
                 cmbStudent.DataSource = null;
                 cmbStudent.DataSource = dtS;
                 cmbStudent.DisplayMember = "FullName";
                 cmbStudent.ValueMember = "StudentID";
                 cmbStudent.SelectedIndex = -1;
 
-                // Subjects
+                // Subjects — keep showing all subjects (filtered by student selection below)
                 DataTable dtSub = DbHelper.ExecuteQuery(
                     "SELECT SubjectID, SubjectName FROM Subjects ORDER BY SubjectName");
                 cmbSubject.DataSource = null;
@@ -595,6 +716,7 @@ namespace SchoolManagementSystem.Forms
                 }
 
                 UpdateSummaryLabel(); 
+                btnPrint.Enabled = GridPrintHelper.HasPrintableContent(dgvScores);
             }
             catch (Exception ex)
             {
@@ -611,6 +733,7 @@ namespace SchoolManagementSystem.Forms
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
             string col = dgvScores.Columns[e.ColumnIndex].Name;
 
+            // ── Grade column ───────────────────────────────────────────────────
             if (col == "Grade")
             {
                 string grade = e.Value?.ToString() ?? "";
@@ -628,18 +751,27 @@ namespace SchoolManagementSystem.Forms
                 return;
             }
 
+            // ── Score column ───────────────────────────────────────────────────
             if (col == "Score")
             {
                 if (e.Value != null && e.Value != DBNull.Value)
                 {
                     decimal score = Convert.ToDecimal(e.Value);
-                    e.CellStyle.ForeColor = score >= 50 ? Color.DarkGreen : Color.DarkRed;
+
+                    // ✅ KEY FIX — explicitly set e.Value to a string FIRST
+                    // Without this, FormattingApplied=true leaves a raw decimal
+                    // which the grid fails to render → blank cell
+                    e.Value = score.ToString("0.##");
+                    e.CellStyle.ForeColor = score >= 50
+                        ? Color.DarkGreen
+                        : Color.DarkRed;
                     e.CellStyle.Font = new Font(dgvScores.Font, FontStyle.Bold);
                     e.FormattingApplied = true;
                 }
                 return;
             }
 
+            // ── RecordedDate column ────────────────────────────────────────────
             if (col == "RecordedDate")
             {
                 if (e.Value is DateTime dt)
@@ -706,6 +838,10 @@ namespace SchoolManagementSystem.Forms
             txtGrade.Clear();
             txtRemarks.Clear();
             lblGradePreview.Text = "";
+            // ✅ Always reset warning and re-enable Save on clear
+            lblDuplicateWarning.Visible = false;
+            lblDuplicateWarning.Text = "";
+            btnSave.Enabled = true;
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -743,23 +879,45 @@ namespace SchoolManagementSystem.Forms
         private void cmbStudent_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (!_isEditMode) return;
-            if (cmbStudent.SelectedValue == null || cmbStudent.SelectedValue == DBNull.Value) return;
+            if (cmbStudent.SelectedValue == null ||
+                cmbStudent.SelectedValue == DBNull.Value) return;
+
             try
             {
                 int sid = Convert.ToInt32(cmbStudent.SelectedValue);
+
+                // ✅ Pre-fill Class from student record
                 object cls = DbHelper.ExecuteScalar(
                     "SELECT Class FROM Students WHERE StudentID = @id",
                     new[] { new SqlParameter("@id", sid) });
-                txtClass.Text = cls != null && cls != DBNull.Value ? cls.ToString() : "";
+                txtClass.Text = cls != null && cls != DBNull.Value
+                    ? cls.ToString() : "";
 
-                // Also pre-fill AcademicYear from student record
+                // ✅ Pre-fill AcademicYear from student record
                 object yr = DbHelper.ExecuteScalar(
                     "SELECT AcademicYear FROM Students WHERE StudentID = @id",
                     new[] { new SqlParameter("@id", sid) });
                 if (yr != null && yr != DBNull.Value)
                     cmbAcademicYear.Text = yr.ToString();
+
+                // ✅ NEW — filter Subject combo to only enrolled subjects for this student
+                DataTable dtSub = DbHelper.ExecuteQuery(@"
+            SELECT DISTINCT sub.SubjectID, sub.SubjectName
+            FROM   Subjects sub
+            INNER JOIN Enrollments e ON e.SubjectID = sub.SubjectID
+            WHERE  e.StudentID = @sid
+            ORDER  BY sub.SubjectName",
+                    new[] { new SqlParameter("@sid", sid) });
+
+                cmbSubject.DataSource = null;
+                cmbSubject.DataSource = dtSub;
+                cmbSubject.DisplayMember = "SubjectName";
+                cmbSubject.ValueMember = "SubjectID";
+                cmbSubject.SelectedIndex = -1;
             }
             catch { /* non-critical */ }
+            // ✅ Always check duplicate after student changes
+            CheckDuplicate();
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -770,6 +928,7 @@ namespace SchoolManagementSystem.Forms
             bool has = dgvScores.SelectedRows.Count > 0;
             btnEdit.Enabled = has && !_isEditMode;
             btnDelete.Enabled = has && !_isEditMode && UserRole == "Admin";
+            btnPrint.Enabled = GridPrintHelper.HasPrintableContent(dgvScores);
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -1009,6 +1168,26 @@ namespace SchoolManagementSystem.Forms
             PopulateFilterCombos();
             _loading = false;
             LoadScores();
+        }
+
+        private void btnPrint_Click(object sender, EventArgs e)
+        {
+            if (!GridPrintHelper.HasPrintableContent(dgvScores))
+            {
+                MessageBox.Show("There are no score records to print.",
+                    "Print", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                new GridPrintHelper("Score Report", dgvScores).ShowPreview();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error preparing print preview: " + ex.Message,
+                    "Print Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
     }
 

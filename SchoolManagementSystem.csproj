@@ -57,6 +57,7 @@
     <Compile Include="Forms\frmAddEvaluation.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Forms\GridPrintHelper.cs" />
     <Compile Include="Forms\LoginForm.cs">
       <SubType>Form</SubType>
     </Compile>

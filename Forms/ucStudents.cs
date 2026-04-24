@@ -83,6 +83,8 @@ namespace SchoolManagementSystem.UserControls
             // Delete is always visible — Teachers can see it but not use it
             btnDelete.Visible = true;
             btnDelete.Enabled = UserRole == "Admin";
+            btnPrint.Visible = true;
+            btnPrint.Enabled = GridPrintHelper.HasPrintableContent(dgvStudents);
         }
 
         private void SetupControls()
@@ -188,6 +190,7 @@ namespace SchoolManagementSystem.UserControls
                 dgvStudents.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
                 dgvStudents.RowsDefaultCellStyle.BackColor = Color.White;
                 dgvStudents.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(235, 245, 255);
+                btnPrint.Enabled = GridPrintHelper.HasPrintableContent(dgvStudents);
             }
             catch (Exception ex)
             {
@@ -400,6 +403,25 @@ namespace SchoolManagementSystem.UserControls
 
         private void btnCancel_Click(object sender, EventArgs e) => SetEditMode(false);
         private void btnRefresh_Click(object sender, EventArgs e) => LoadStudents();
+        private void btnPrint_Click(object sender, EventArgs e)
+        {
+            if (!GridPrintHelper.HasPrintableContent(dgvStudents))
+            {
+                MessageBox.Show("There are no student records to print.",
+                    "Print", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                new GridPrintHelper("Student Report", dgvStudents).ShowPreview();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error preparing print preview: " + ex.Message,
+                    "Print Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
 
         // ────────────────────────────────────────────────────────────────────
         // Grid events
@@ -409,7 +431,7 @@ namespace SchoolManagementSystem.UserControls
             bool has = dgvStudents.SelectedRows.Count > 0;
             btnEdit.Enabled = has && !isEditMode;
             btnDelete.Enabled = has && !isEditMode && UserRole == "Admin"; // ← visible always, enabled only for Admin
-
+            btnPrint.Enabled = GridPrintHelper.HasPrintableContent(dgvStudents);
         }
 
         private void dgvStudents_CellFormatting(object sender, DataGridViewCellFormattingEventArgs e)

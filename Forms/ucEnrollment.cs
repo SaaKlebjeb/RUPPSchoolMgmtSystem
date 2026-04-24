@@ -50,6 +50,8 @@ namespace SchoolManagementSystem.Forms
                 btnRemoveEnrollment.Visible = false;
                 btnRemoveEnrollment.Enabled = false;
             }
+
+            btnPrint.Enabled = GridPrintHelper.HasPrintableContent(dgvEnrollments);
         }
 
         // ════════════════════════════════════════════════
@@ -64,12 +66,10 @@ namespace SchoolManagementSystem.Forms
             // ✅ Must match EXACTLY what is stored in your DB
             cmbTerm.Items.AddRange(new object[]
             {
-                "2025-2026 T1",
-                "2025-2026 T2",
-                "2025-2026 T3",
-                "2026-2027 T1",
-                "2026-2027 T2",
-                "2026-2027 T3"
+                "Y1 2024-2025",
+                "Y2 2025-2026",
+                "Y3 2026-2027",
+                "Y4 2027-2028"
             });
 
             cmbTerm.SelectedIndex = 0;
@@ -292,6 +292,7 @@ namespace SchoolManagementSystem.Forms
                 dgvEnrollments.ReadOnly = true;
                 dgvEnrollments.RowHeadersVisible = false;
                 dgvEnrollments.AllowUserToAddRows = false;
+                btnPrint.Enabled = GridPrintHelper.HasPrintableContent(dgvEnrollments);
             }
             catch (Exception ex)
             {
@@ -495,6 +496,26 @@ namespace SchoolManagementSystem.Forms
             LoadSubjectsCombo();
             LoadEnrollmentsGrid();
             _loading = false;
+        }
+
+        private void btnPrint_Click(object sender, EventArgs e)
+        {
+            if (!GridPrintHelper.HasPrintableContent(dgvEnrollments))
+            {
+                MessageBox.Show("There are no enrollment records to print.",
+                    "Print", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                new GridPrintHelper("Enrollment Report", dgvEnrollments).ShowPreview();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error preparing print preview: " + ex.Message,
+                    "Print Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         // ════════════════════════════════════════════════

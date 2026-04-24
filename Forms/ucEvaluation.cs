@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
@@ -12,12 +12,10 @@ namespace SchoolManagementSystem.Forms
     {
         public string UserRole { get; set; } = "";
 
-        // ── Scoring weights ────────────────────────────────────────────────
         private const decimal EXAM_WEIGHT = 0.7m;
         private const decimal ATTENDANCE_WEIGHT = 0.3m;
         private const decimal PASS_MARK = 50.0m;
 
-        // ── Prevent filter events during setup ─────────────────────────────
         private bool _loading = false;
 
         public ucEvaluation()
@@ -25,12 +23,8 @@ namespace SchoolManagementSystem.Forms
             InitializeComponent();
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // LOAD
-        // ════════════════════════════════════════════════════════════════════
         private void ucEvaluation_Load(object sender, EventArgs e)
         {
-            // ✅ Wire events ONCE here — not inside LoadEvaluations()
             dgvEvaluations.DataError += (s, ev) => ev.ThrowException = false;
             dgvEvaluations.CellFormatting += dgvEvaluations_CellFormatting;
             dgvEvaluations.SelectionChanged += dgvEvaluations_SelectionChanged;
@@ -43,9 +37,6 @@ namespace SchoolManagementSystem.Forms
             ApplyRoleSecurity();
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // ROLE SECURITY
-        // ════════════════════════════════════════════════════════════════════
         private void ApplyRoleSecurity()
         {
             bool isAdmin = UserRole == "Admin";
@@ -53,18 +44,17 @@ namespace SchoolManagementSystem.Forms
 
             btnAdd.Visible = isAdmin || isTeacher;
             btnEdit.Visible = isAdmin || isTeacher;
-            btnDelete.Visible = true;              // ← always visible
-            btnDelete.Enabled = isAdmin;           // ← only Admin can click
+            btnDelete.Visible = true;
+            btnDelete.Enabled = isAdmin;
+            btnPrint.Visible = true;
+            btnPrint.Enabled = dgvEvaluations.SelectedRows.Count > 0 &&
+                               GridPrintHelper.HasPrintableContent(dgvEvaluations);
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // LOAD FILTERS
-        // ════════════════════════════════════════════════════════════════════
         private void LoadFilters()
         {
             try
             {
-                // Student combo
                 DataTable dtS = DbHelper.ExecuteQuery(
                     "SELECT StudentID, FullName FROM Students ORDER BY FullName");
                 DataRow bS = dtS.NewRow();
@@ -78,7 +68,6 @@ namespace SchoolManagementSystem.Forms
                 cmbFilterStudent.ValueMember = "StudentID";
                 cmbFilterStudent.SelectedIndex = 0;
 
-                // Subject combo
                 DataTable dtSub = DbHelper.ExecuteQuery(
                     "SELECT SubjectID, SubjectName FROM Subjects ORDER BY SubjectName");
                 DataRow bSub = dtSub.NewRow();
@@ -95,94 +84,98 @@ namespace SchoolManagementSystem.Forms
             catch (Exception ex)
             {
                 MessageBox.Show("Error loading filters: " + ex.Message,
-                                "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // SAFE COMBO READER — avoids DataRowView cast error
-        // ════════════════════════════════════════════════════════════════════
         private int GetComboIntValue(ComboBox cmb, string columnName)
         {
             if (cmb.SelectedItem is DataRowView drv)
             {
-                var raw = drv[columnName];
+                object raw = drv[columnName];
                 if (raw != null && raw != DBNull.Value)
                     return Convert.ToInt32(raw);
             }
             return 0;
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // LOAD EVALUATIONS GRID
-        // ════════════════════════════════════════════════════════════════════
         private void LoadEvaluations(int filterStudentId = -1, int filterSubjectId = -1)
         {
             try
             {
                 string where = "WHERE 1=1";
-                var paramList = new List<SqlParameter>();
+                var parameters = new List<SqlParameter>();
 
                 if (filterStudentId > 0)
                 {
                     where += " AND s.StudentID = @StudentID";
-                    paramList.Add(new SqlParameter("@StudentID", filterStudentId));
+                    parameters.Add(new SqlParameter("@StudentID", filterStudentId));
                 }
+
                 if (filterSubjectId > 0)
                 {
-                    where += " AND sub.SubjectID = @SubjectID";
-                    paramList.Add(new SqlParameter("@SubjectID", filterSubjectId));
+                    where += @"
+ AND EXISTS (
+        SELECT 1
+        FROM Enrollments ef
+        WHERE ef.StudentID = s.StudentID
+          AND ef.Term = e.Term
+          AND ef.SubjectID = @SubjectID
+    )";
+                    parameters.Add(new SqlParameter("@SubjectID", filterSubjectId));
                 }
 
                 string query = $@"
-            SELECT
-                ev.EvaluationID,
-                s.FullName                                        AS StudentName,
-                sub.SubjectName                                   AS SubjectName,
-                e.Term,
-                ev.Score                                          AS ExamScore,
-                ev.AttendanceScore,
-                ROUND((ev.Score * 0.7) + (ev.AttendanceScore * 0.3), 2) AS FinalScore,
-                ev.Status,
-                ev.Comments,
-                ev.EvaluationDate
-            FROM  Evaluations ev
-            INNER JOIN Enrollments e   ON ev.EnrollmentID = e.EnrollmentID
-            INNER JOIN Students    s   ON e.StudentID     = s.StudentID
-            INNER JOIN Subjects    sub ON e.SubjectID     = sub.SubjectID
-            {where}
-            ORDER BY s.FullName, sub.SubjectName";
+SELECT
+    MIN(ev.EvaluationID) AS EvaluationID,
+    s.StudentID,
+    s.FullName AS StudentName,
+    MAX(ISNULL(e.Class, s.Class)) AS Class,
+    e.Term,
+    COUNT(*) AS SubjectCount,
+    CAST(ROUND(AVG(CAST(ev.Score AS decimal(10,2))), 2) AS decimal(10,2)) AS ExamScore,
+    CAST(ROUND(AVG(CAST(ev.AttendanceScore AS decimal(10,2))), 2) AS decimal(10,2)) AS AttendanceScore,
+    CAST(ROUND(AVG(CAST((ev.Score * {EXAM_WEIGHT}) + (ev.AttendanceScore * {ATTENDANCE_WEIGHT}) AS decimal(10,2))), 2) AS decimal(10,2)) AS FinalScore,
+    CASE
+        WHEN SUM(CASE WHEN ev.Status = 'Completed' THEN 0 ELSE 1 END) = 0
+            THEN 'Completed'
+        ELSE 'Incomplete'
+    END AS Status,
+    MAX(NULLIF(LTRIM(RTRIM(ISNULL(ev.Comments, ''))), '')) AS Comments,
+    MAX(ev.EvaluationDate) AS EvaluationDate
+FROM Evaluations ev
+INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
+INNER JOIN Students s ON e.StudentID = s.StudentID
+{where}
+GROUP BY s.StudentID, s.FullName, e.Term
+ORDER BY s.FullName, e.Term";
 
-                DataTable dt = DbHelper.ExecuteQuery(query, paramList.ToArray());
-
-                // ✅ Step 1 — Add Remark to DataTable BEFORE binding
+                DataTable dt = DbHelper.ExecuteQuery(query, parameters.ToArray());
                 dt.Columns.Add("Remark", typeof(string));
+
                 foreach (DataRow row in dt.Rows)
                 {
-                    var finalVal = row["FinalScore"];
-                    if (finalVal != null && finalVal != DBNull.Value)
-                    {
-                        decimal final = Convert.ToDecimal(finalVal);
-                        row["Remark"] = final >= PASS_MARK ? "PASSED" : "FAILED";
-                    }
-                    else
-                    {
-                        row["Remark"] = "N/A";
-                    }
+                    decimal final = row["FinalScore"] != DBNull.Value
+                        ? Convert.ToDecimal(row["FinalScore"])
+                        : 0m;
+                    row["Remark"] = final >= PASS_MARK ? "PASSED" : "FAILED";
                 }
 
-                // ✅ Step 2 — Bind data
                 dgvEvaluations.DataSource = null;
                 dgvEvaluations.Columns.Clear();
                 dgvEvaluations.AutoGenerateColumns = true;
                 dgvEvaluations.DataSource = dt;
 
-                // ✅ Step 3 — Headers (columns now exist)
-                dgvEvaluations.Columns["EvaluationID"].HeaderText = "ID";
+                if (dgvEvaluations.Columns.Contains("EvaluationID"))
+                    dgvEvaluations.Columns["EvaluationID"].Visible = false;
+                if (dgvEvaluations.Columns.Contains("StudentID"))
+                    dgvEvaluations.Columns["StudentID"].Visible = false;
+
                 dgvEvaluations.Columns["StudentName"].HeaderText = "Student";
-                dgvEvaluations.Columns["SubjectName"].HeaderText = "Subject";
+                dgvEvaluations.Columns["Class"].HeaderText = "Class";
                 dgvEvaluations.Columns["Term"].HeaderText = "Term";
-                dgvEvaluations.Columns["ExamScore"].HeaderText = "Exam (70%)";
+                dgvEvaluations.Columns["SubjectCount"].HeaderText = "Subjects";
+                dgvEvaluations.Columns["ExamScore"].HeaderText = "Avg Exam (70%)";
                 dgvEvaluations.Columns["AttendanceScore"].HeaderText = "Attendance (30%)";
                 dgvEvaluations.Columns["FinalScore"].HeaderText = "Final Score";
                 dgvEvaluations.Columns["Status"].HeaderText = "Status";
@@ -190,21 +183,21 @@ namespace SchoolManagementSystem.Forms
                 dgvEvaluations.Columns["EvaluationDate"].HeaderText = "Evaluated On";
                 dgvEvaluations.Columns["Remark"].HeaderText = "Remark";
 
-                // ✅ Step 4 — Column widths
                 dgvEvaluations.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
-                dgvEvaluations.Columns["EvaluationID"].MinimumWidth = 40;
-                dgvEvaluations.Columns["StudentName"].MinimumWidth = 130;
-                dgvEvaluations.Columns["SubjectName"].MinimumWidth = 120;
-                dgvEvaluations.Columns["Term"].MinimumWidth = 80;
-                dgvEvaluations.Columns["ExamScore"].MinimumWidth = 90;
-                dgvEvaluations.Columns["AttendanceScore"].MinimumWidth = 110;
-                dgvEvaluations.Columns["FinalScore"].MinimumWidth = 90;
-                dgvEvaluations.Columns["Status"].MinimumWidth = 90;
-                dgvEvaluations.Columns["Comments"].MinimumWidth = 140;
-                dgvEvaluations.Columns["EvaluationDate"].MinimumWidth = 100;
-                dgvEvaluations.Columns["Remark"].MinimumWidth = 80;
+                dgvEvaluations.Columns["StudentName"].MinimumWidth = 140;
+                dgvEvaluations.Columns["Class"].MinimumWidth = 90;
+                dgvEvaluations.Columns["Term"].MinimumWidth = 95;
+                dgvEvaluations.Columns["SubjectCount"].MinimumWidth = 80;
+                dgvEvaluations.Columns["ExamScore"].MinimumWidth = 110;
+                dgvEvaluations.Columns["AttendanceScore"].MinimumWidth = 115;
+                dgvEvaluations.Columns["FinalScore"].MinimumWidth = 95;
+                dgvEvaluations.Columns["Status"].MinimumWidth = 95;
+                dgvEvaluations.Columns["Comments"].MinimumWidth = 150;
+                dgvEvaluations.Columns["EvaluationDate"].MinimumWidth = 105;
+                dgvEvaluations.Columns["Remark"].MinimumWidth = 85;
 
-                // ✅ Step 5 — Column alignment
+                dgvEvaluations.Columns["SubjectCount"].DefaultCellStyle.Alignment =
+                    DataGridViewContentAlignment.MiddleCenter;
                 dgvEvaluations.Columns["ExamScore"].DefaultCellStyle.Alignment =
                     DataGridViewContentAlignment.MiddleCenter;
                 dgvEvaluations.Columns["AttendanceScore"].DefaultCellStyle.Alignment =
@@ -216,7 +209,6 @@ namespace SchoolManagementSystem.Forms
                 dgvEvaluations.Columns["Remark"].DefaultCellStyle.Font =
                     new Font(dgvEvaluations.Font, FontStyle.Bold);
 
-                // ✅ Step 6 — Header colors (safe inside foreach — no null risk)
                 dgvEvaluations.EnableHeadersVisualStyles = false;
                 dgvEvaluations.ColumnHeadersHeightSizeMode =
                     DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
@@ -231,32 +223,33 @@ namespace SchoolManagementSystem.Forms
                     switch (col.Name)
                     {
                         case "ExamScore":
-                            col.HeaderCell.Style.BackColor = Color.FromArgb(41, 128, 185); break; // Blue
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(41, 128, 185);
+                            break;
                         case "AttendanceScore":
-                            col.HeaderCell.Style.BackColor = Color.FromArgb(39, 174, 96); break; // Green
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(39, 174, 96);
+                            break;
                         case "FinalScore":
-                            col.HeaderCell.Style.BackColor = Color.FromArgb(142, 68, 173); break; // Purple
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(142, 68, 173);
+                            break;
                         case "Remark":
-                            col.HeaderCell.Style.BackColor = Color.FromArgb(211, 84, 0); break; // Orange
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(211, 84, 0);
+                            break;
                         default:
-                            col.HeaderCell.Style.BackColor = Color.FromArgb(44, 62, 80); break; // Navy
+                            col.HeaderCell.Style.BackColor = Color.FromArgb(44, 62, 80);
+                            break;
                     }
                 }
 
-                // ✅ Step 7 — Row & grid styling
                 dgvEvaluations.RowTemplate.Height = 30;
                 dgvEvaluations.GridColor = Color.FromArgb(210, 215, 220);
                 dgvEvaluations.BorderStyle = BorderStyle.None;
                 dgvEvaluations.BackgroundColor = Color.White;
-
                 dgvEvaluations.RowsDefaultCellStyle.BackColor = Color.White;
                 dgvEvaluations.RowsDefaultCellStyle.ForeColor = Color.FromArgb(40, 40, 40);
                 dgvEvaluations.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(235, 245, 255);
                 dgvEvaluations.DefaultCellStyle.SelectionBackColor = Color.FromArgb(41, 128, 185);
                 dgvEvaluations.DefaultCellStyle.SelectionForeColor = Color.White;
                 dgvEvaluations.DefaultCellStyle.Font = new Font("Segoe UI", 9f);
-
-                // ✅ Step 8 — Behaviour
                 dgvEvaluations.ScrollBars = ScrollBars.Both;
                 dgvEvaluations.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
                 dgvEvaluations.MultiSelect = false;
@@ -265,25 +258,22 @@ namespace SchoolManagementSystem.Forms
                 dgvEvaluations.AllowUserToAddRows = false;
 
                 UpdateSummaryLabel();
+                ClearGridSelection();
+                dgvEvaluations_SelectionChanged(null, EventArgs.Empty);
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Error loading evaluations: " + ex.Message,
-                                "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // CELL FORMATTING
-        // ════════════════════════════════════════════════════════════════════
-        private void dgvEvaluations_CellFormatting(object sender,
-            DataGridViewCellFormattingEventArgs e)
+        private void dgvEvaluations_CellFormatting(object sender, DataGridViewCellFormattingEventArgs e)
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
 
             string col = dgvEvaluations.Columns[e.ColumnIndex].Name;
 
-            // ExamScore, AttendanceScore, FinalScore → show as "75.5%"
             if (col == "ExamScore" || col == "AttendanceScore" || col == "FinalScore")
             {
                 if (e.Value == null || e.Value == DBNull.Value)
@@ -297,18 +287,15 @@ namespace SchoolManagementSystem.Forms
                     e.Value = $"{val:0.##}%";
                     e.FormattingApplied = true;
 
-                    // Highlight FinalScore red if failing
                     if (col == "FinalScore")
                     {
-                        e.CellStyle.ForeColor = val >= PASS_MARK
-                            ? Color.DarkGreen : Color.DarkRed;
+                        e.CellStyle.ForeColor = val >= PASS_MARK ? Color.DarkGreen : Color.DarkRed;
                         e.CellStyle.Font = new Font(dgvEvaluations.Font, FontStyle.Bold);
                     }
                 }
                 return;
             }
 
-            // Remark → colored background
             if (col == "Remark")
             {
                 string val = e.Value?.ToString();
@@ -330,17 +317,14 @@ namespace SchoolManagementSystem.Forms
                 return;
             }
 
-            // Status → colored text
             if (col == "Status")
             {
                 string val = e.Value?.ToString();
                 e.CellStyle.Font = new Font(dgvEvaluations.Font, FontStyle.Bold);
-                e.CellStyle.ForeColor = val == "Completed"
-                    ? Color.DarkGreen : Color.DarkOrange;
+                e.CellStyle.ForeColor = val == "Completed" ? Color.DarkGreen : Color.DarkOrange;
                 return;
             }
 
-            // EvaluationDate → dd/MM/yyyy
             if (col == "EvaluationDate")
             {
                 if (e.Value == null || e.Value == DBNull.Value)
@@ -356,12 +340,11 @@ namespace SchoolManagementSystem.Forms
             }
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // SUMMARY LABEL
-        // ════════════════════════════════════════════════════════════════════
         private void UpdateSummaryLabel()
         {
-            int total = 0, passed = 0, failed = 0;
+            int total = 0;
+            int passed = 0;
+            int failed = 0;
 
             foreach (DataGridViewRow row in dgvEvaluations.Rows)
             {
@@ -377,9 +360,6 @@ namespace SchoolManagementSystem.Forms
             lblSummary.Font = new Font(lblSummary.Font, FontStyle.Bold);
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // FILTER EVENTS
-        // ════════════════════════════════════════════════════════════════════
         private void cmbFilterStudent_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (_loading) return;
@@ -396,60 +376,130 @@ namespace SchoolManagementSystem.Forms
         {
             int studentId = GetComboIntValue(cmbFilterStudent, "StudentID");
             int subjectId = GetComboIntValue(cmbFilterSubject, "SubjectID");
-
-            LoadEvaluations(
-                studentId > 0 ? studentId : -1,
-                subjectId > 0 ? subjectId : -1
-            );
+            LoadEvaluations(studentId > 0 ? studentId : -1, subjectId > 0 ? subjectId : -1);
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // GRID SELECTION
-        // ════════════════════════════════════════════════════════════════════
         private void dgvEvaluations_SelectionChanged(object sender, EventArgs e)
         {
-
             bool has = dgvEvaluations.SelectedRows.Count > 0;
             bool isAdmin = UserRole == "Admin";
             bool isTeacher = UserRole == "Teacher";
 
             if (btnEdit != null) btnEdit.Enabled = has && (isAdmin || isTeacher);
-            if (btnDelete != null) btnDelete.Enabled = has && isAdmin; // ← visible always, enabled only for Admin
+            if (btnDelete != null) btnDelete.Enabled = has && isAdmin;
+            if (btnPrint != null) btnPrint.Enabled = has && GridPrintHelper.HasPrintableContent(dgvEvaluations);
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // ADD
-        // ════════════════════════════════════════════════════════════════════
+        private void ClearGridSelection()
+        {
+            dgvEvaluations.ClearSelection();
+            dgvEvaluations.CurrentCell = null;
+        }
+
+        private DataTable LoadReadyEvaluationCandidates()
+        {
+            const string query = @"
+WITH EnrollmentScoreStatus AS
+(
+    SELECT
+        e.EnrollmentID,
+        e.StudentID,
+        s.FullName AS StudentName,
+        e.Term,
+        ISNULL(e.Class, s.Class) AS Class,
+        sub.SubjectName,
+        CAST(ROUND(ISNULL(AVG(CAST(sc.Score AS decimal(10,2))), 0), 2) AS decimal(10,2)) AS CalculatedExamScore,
+        COUNT(sc.ScoreID) AS ScoreCount
+    FROM Enrollments e
+    INNER JOIN Students s ON e.StudentID = s.StudentID
+    INNER JOIN Subjects sub ON e.SubjectID = sub.SubjectID
+    LEFT JOIN Scores sc
+           ON sc.StudentID = e.StudentID
+          AND sc.SubjectID = e.SubjectID
+    GROUP BY e.EnrollmentID, e.StudentID, s.FullName, e.Term, ISNULL(e.Class, s.Class), sub.SubjectName
+)
+SELECT
+    es.StudentID,
+    es.StudentName,
+    es.Term,
+    MAX(es.Class) AS Class,
+    COUNT(*) AS SubjectCount,
+    SUM(CASE WHEN es.ScoreCount > 0 THEN 1 ELSE 0 END) AS CompletedSubjectCount,
+    CAST(ROUND(AVG(CAST(es.CalculatedExamScore AS decimal(10,2))), 2) AS decimal(10,2)) AS CalculatedExamScore,
+    STUFF((
+        SELECT ', ' + es2.SubjectName
+        FROM EnrollmentScoreStatus es2
+        WHERE es2.StudentID = es.StudentID
+          AND es2.Term = es.Term
+        ORDER BY es2.SubjectName
+        FOR XML PATH(''), TYPE
+    ).value('.', 'nvarchar(max)'), 1, 2, '') AS SubjectsList
+FROM EnrollmentScoreStatus es
+WHERE NOT EXISTS
+(
+    SELECT 1
+    FROM Evaluations ev
+    INNER JOIN Enrollments ee ON ev.EnrollmentID = ee.EnrollmentID
+    WHERE ee.StudentID = es.StudentID
+      AND ee.Term = es.Term
+)
+GROUP BY es.StudentID, es.StudentName, es.Term
+HAVING COUNT(*) = SUM(CASE WHEN es.ScoreCount > 0 THEN 1 ELSE 0 END)
+ORDER BY es.StudentName, es.Term";
+
+            return DbHelper.ExecuteQuery(query);
+        }
+
+        private int CountStudentsBlockedByMissingScores()
+        {
+            const string query = @"
+WITH EnrollmentScoreStatus AS
+(
+    SELECT
+        e.StudentID,
+        e.Term,
+        COUNT(sc.ScoreID) AS ScoreCount
+    FROM Enrollments e
+    LEFT JOIN Scores sc
+           ON sc.StudentID = e.StudentID
+          AND sc.SubjectID = e.SubjectID
+    GROUP BY e.EnrollmentID, e.StudentID, e.Term
+)
+SELECT COUNT(*)
+FROM
+(
+    SELECT es.StudentID, es.Term
+    FROM EnrollmentScoreStatus es
+    WHERE NOT EXISTS
+    (
+        SELECT 1
+        FROM Evaluations ev
+        INNER JOIN Enrollments ee ON ev.EnrollmentID = ee.EnrollmentID
+        WHERE ee.StudentID = es.StudentID
+          AND ee.Term = es.Term
+    )
+    GROUP BY es.StudentID, es.Term
+    HAVING COUNT(*) <> SUM(CASE WHEN es.ScoreCount > 0 THEN 1 ELSE 0 END)
+) x";
+
+            object result = DbHelper.ExecuteScalar(query);
+            return result != null && result != DBNull.Value ? Convert.ToInt32(result) : 0;
+        }
+
         private void btnAdd_Click(object sender, EventArgs e)
         {
             try
             {
-                // ── In ucEvaluation.cs — replace btnAdd_Click's query only ──────────────
-                string q = @"
-                SELECT
-                    e.EnrollmentID,
-                    s.FullName      AS StudentName,
-                    sub.SubjectName AS SubjectName,
-                    e.Term,
-                    ISNULL(e.Class, s.Class) AS Class,
-                    SUBSTRING(e.Term, 1,
-                        CASE WHEN CHARINDEX(' ', e.Term) > 0
-                                THEN CHARINDEX(' ', e.Term) - 1
-                                ELSE LEN(e.Term) END
-                    ) AS AcademicYear
-                FROM  Enrollments e
-                INNER JOIN Students  s   ON e.StudentID = s.StudentID
-                INNER JOIN Subjects  sub ON e.SubjectID = sub.SubjectID
-                WHERE e.EnrollmentID NOT IN (SELECT EnrollmentID FROM Evaluations)
-                ORDER BY s.FullName, sub.SubjectName";
-
-                DataTable dt = DbHelper.ExecuteQuery(q);
+                DataTable dt = LoadReadyEvaluationCandidates();
+                int blockedByScores = CountStudentsBlockedByMissingScores();
 
                 if (dt.Rows.Count == 0)
                 {
-                    MessageBox.Show(
-                        "All enrolled students already have evaluations.",
-                        "No Pending Evaluations",
+                    string message = blockedByScores > 0
+                        ? $"No student is ready for evaluation yet.\n\n{blockedByScores} student record(s) are blocked because not all enrolled subjects have scores."
+                        : "All eligible students already have evaluations.";
+
+                    MessageBox.Show(message, "No Pending Evaluations",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
@@ -457,114 +507,179 @@ namespace SchoolManagementSystem.Forms
                 using (var frm = new frmAddEvaluation(dt))
                 {
                     if (frm.ShowDialog() != DialogResult.OK) return;
-
-                    string insert = @"
-                        INSERT INTO Evaluations
-                            (EnrollmentID, Score, AttendanceScore, Status, Comments, EvaluationDate)
-                        VALUES
-                            (@EnrollmentID, @Score, @AttendanceScore, @Status, @Comments, @EvaluationDate)";
-
-                    var param = new[]
+                    if (frm.EvaluationItems == null || frm.EvaluationItems.Count == 0)
                     {
-                        new SqlParameter("@EnrollmentID",    frm.SelectedEnrollmentId),
-                        new SqlParameter("@Score",           frm.ExamScore),
-                        new SqlParameter("@AttendanceScore", frm.AttendanceScore),
-                        new SqlParameter("@Status",          frm.Status),
-                        new SqlParameter("@Comments",        string.IsNullOrEmpty(frm.Comments)
-                                                             ? (object)DBNull.Value
-                                                             : frm.Comments),
-                        new SqlParameter("@EvaluationDate",  DateTime.Today)
-                    };
+                        MessageBox.Show("No evaluation items were generated for saving.",
+                            "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
 
-                    DbHelper.ExecuteNonQuery(insert, param);
+                    using (SqlConnection conn = DbHelper.GetOpenConnection())
+                    using (SqlTransaction tran = conn.BeginTransaction())
+                    {
+                        try
+                        {
+                            const string insert = @"
+INSERT INTO Evaluations
+    (EnrollmentID, Score, AttendanceScore, Status, Comments, EvaluationDate)
+VALUES
+    (@EnrollmentID, @Score, @AttendanceScore, @Status, @Comments, @EvaluationDate)";
+
+                            foreach (frmAddEvaluation.EvaluationBatchItem item in frm.EvaluationItems)
+                            {
+                                using (var cmd = new SqlCommand(insert, conn, tran))
+                                {
+                                    cmd.Parameters.AddWithValue("@EnrollmentID", item.EnrollmentId);
+                                    cmd.Parameters.AddWithValue("@Score", item.ExamScore);
+                                    cmd.Parameters.AddWithValue("@AttendanceScore", frm.AttendanceScore);
+                                    cmd.Parameters.AddWithValue("@Status", frm.Status);
+                                    cmd.Parameters.AddWithValue("@Comments",
+                                        string.IsNullOrWhiteSpace(frm.Comments) ? (object)DBNull.Value : frm.Comments);
+                                    cmd.Parameters.AddWithValue("@EvaluationDate", DateTime.Today);
+                                    cmd.ExecuteNonQuery();
+                                }
+                            }
+
+                            tran.Commit();
+                        }
+                        catch
+                        {
+                            tran.Rollback();
+                            throw;
+                        }
+                    }
+
                     LoadEvaluations();
-                    MessageBox.Show("Evaluation saved successfully.", "Success",
-                                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ClearGridSelection();
+                    MessageBox.Show(
+                        $"{frm.SelectedStudentName} was evaluated successfully for all enrolled subjects in {frm.SelectedTerm}.",
+                        "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Error: " + ex.Message, "Error",
-                                MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // EDIT
-        // ════════════════════════════════════════════════════════════════════
+        private int GetSelectedStudentId()
+        {
+            if (dgvEvaluations.SelectedRows.Count == 0) return 0;
+            object value = dgvEvaluations.SelectedRows[0].Cells["StudentID"].Value;
+            return value != null && value != DBNull.Value ? Convert.ToInt32(value) : 0;
+        }
+
+        private string GetSelectedTerm()
+        {
+            if (dgvEvaluations.SelectedRows.Count == 0) return "";
+            return dgvEvaluations.SelectedRows[0].Cells["Term"].Value?.ToString() ?? "";
+        }
+
+        private DataTable LoadSelectedStudentEvaluationDetails(int studentId, string term)
+        {
+            const string query = @"
+SELECT
+    sub.SubjectName,
+    ev.Score AS ExamScore,
+    ev.AttendanceScore,
+    CAST(ROUND((ev.Score * 0.7) + (ev.AttendanceScore * 0.3), 2) AS decimal(10,2)) AS FinalScore,
+    CASE
+        WHEN ((ev.Score * 0.7) + (ev.AttendanceScore * 0.3)) >= 50 THEN 'PASSED'
+        ELSE 'FAILED'
+    END AS Remark,
+    ev.Status,
+    ev.Comments
+FROM Evaluations ev
+INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
+INNER JOIN Subjects sub ON e.SubjectID = sub.SubjectID
+WHERE e.StudentID = @StudentID
+  AND e.Term = @Term
+ORDER BY sub.SubjectName";
+
+            return DbHelper.ExecuteQuery(query, new[]
+            {
+                new SqlParameter("@StudentID", studentId),
+                new SqlParameter("@Term", term)
+            });
+        }
+
         private void btnEdit_Click(object sender, EventArgs e)
         {
             if (dgvEvaluations.SelectedRows.Count == 0) return;
 
-            var row = dgvEvaluations.SelectedRows[0];
-            int evalId = Convert.ToInt32(row.Cells["EvaluationID"].Value);
+            DataGridViewRow row = dgvEvaluations.SelectedRows[0];
+            int studentId = GetSelectedStudentId();
+            string term = GetSelectedTerm();
             string student = row.Cells["StudentName"].Value?.ToString() ?? "";
-            string subject = row.Cells["SubjectName"].Value?.ToString() ?? "";
-
-            decimal curExam = 0, curAttendance = 0;
-            var examVal = row.Cells["ExamScore"].Value;
-            var attVal = row.Cells["AttendanceScore"].Value;
-            if (examVal != null && examVal != DBNull.Value)
-                curExam = Convert.ToDecimal(examVal);
-            if (attVal != null && attVal != DBNull.Value)
-                curAttendance = Convert.ToDecimal(attVal);
-
+            string currentClass = row.Cells["Class"].Value?.ToString() ?? "";
+            decimal curExam = row.Cells["ExamScore"].Value != DBNull.Value
+                ? Convert.ToDecimal(row.Cells["ExamScore"].Value) : 0m;
+            decimal curAttendance = row.Cells["AttendanceScore"].Value != DBNull.Value
+                ? Convert.ToDecimal(row.Cells["AttendanceScore"].Value) : 0m;
             string curStatus = row.Cells["Status"].Value?.ToString() ?? "Completed";
             string curComments = row.Cells["Comments"].Value?.ToString() ?? "";
 
             using (var editFrm = new Form())
             {
-                editFrm.Text = $"Edit — {student} / {subject}";
-                editFrm.Size = new Size(460, 340);
+                editFrm.Text = $"Edit - {student} ({term})";
+                editFrm.Size = new Size(490, 390);
                 editFrm.StartPosition = FormStartPosition.CenterParent;
                 editFrm.FormBorderStyle = FormBorderStyle.FixedDialog;
                 editFrm.MaximizeBox = false;
                 editFrm.BackColor = Color.White;
 
-                const int LX = 20, IX = 170, LW = 145;
+                const int LX = 20;
+                const int IX = 190;
+                const int LW = 160;
                 int y = 20;
 
-                void Lbl(string t) => editFrm.Controls.Add(new Label
+                void AddLabel(string text) => editFrm.Controls.Add(new Label
                 {
-                    Text = t,
+                    Text = text,
                     Location = new Point(LX, y + 5),
                     Size = new Size(LW, 20),
                     Font = new Font("Segoe UI", 9f, FontStyle.Bold)
                 });
 
-                // Exam Score
-                Lbl("Exam Score (70%) :");
-                var nudExam = new NumericUpDown
+                AddLabel("Student :");
+                editFrm.Controls.Add(new Label
                 {
-                    Location = new Point(IX, y),
-                    Size = new Size(90, 26),
-                    Minimum = 0,
-                    Maximum = 100,
-                    DecimalPlaces = 2,
-                    Value = curExam
-                };
-                editFrm.Controls.Add(nudExam);
-                y += 46;
+                    Text = $"{student}   |   {currentClass}   |   {term}",
+                    Location = new Point(IX, y + 5),
+                    Size = new Size(250, 20),
+                    Font = new Font("Segoe UI", 9f)
+                });
+                y += 40;
 
-                // Attendance
-                Lbl("Attendance (30%) :");
+                AddLabel("Average Exam (70%) :");
+                editFrm.Controls.Add(new Label
+                {
+                    Text = $"{curExam:0.##}%  (auto from ucScore)",
+                    Location = new Point(IX, y + 5),
+                    Size = new Size(220, 20),
+                    Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                    ForeColor = Color.SteelBlue
+                });
+                y += 40;
+
+                AddLabel("Attendance (30%) :");
                 var nudAtt = new NumericUpDown
                 {
                     Location = new Point(IX, y),
-                    Size = new Size(90, 26),
+                    Size = new Size(110, 26),
                     Minimum = 0,
                     Maximum = 100,
                     DecimalPlaces = 2,
                     Value = curAttendance
                 };
                 editFrm.Controls.Add(nudAtt);
-                y += 46;
+                y += 45;
 
-                // Live final score preview
                 var lblFinal = new Label
                 {
                     Location = new Point(LX, y),
-                    Size = new Size(400, 22),
+                    Size = new Size(430, 24),
                     Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                     ForeColor = Color.DarkBlue
                 };
@@ -572,20 +687,16 @@ namespace SchoolManagementSystem.Forms
 
                 void UpdatePreview()
                 {
-                    decimal f = (nudExam.Value * EXAM_WEIGHT) +
-                                (nudAtt.Value * ATTENDANCE_WEIGHT);
-                    lblFinal.Text = $"Final Score: {f:0.##}%  →  " +
-                                         (f >= PASS_MARK ? "✔ PASSED" : "✘ FAILED");
-                    lblFinal.ForeColor = f >= PASS_MARK ? Color.DarkGreen : Color.DarkRed;
+                    decimal final = (curExam * EXAM_WEIGHT) + (nudAtt.Value * ATTENDANCE_WEIGHT);
+                    lblFinal.Text = $"Final Score: {final:0.##}%  ->  {(final >= PASS_MARK ? "PASSED" : "FAILED")}";
+                    lblFinal.ForeColor = final >= PASS_MARK ? Color.DarkGreen : Color.DarkRed;
                 }
 
-                nudExam.ValueChanged += (s, ev) => UpdatePreview();
                 nudAtt.ValueChanged += (s, ev) => UpdatePreview();
                 UpdatePreview();
-                y += 36;
+                y += 40;
 
-                // Status
-                Lbl("Status :");
+                AddLabel("Status :");
                 var cmbSt = new ComboBox
                 {
                     Location = new Point(IX, y),
@@ -595,28 +706,37 @@ namespace SchoolManagementSystem.Forms
                 cmbSt.Items.AddRange(new object[] { "Completed", "Incomplete" });
                 cmbSt.Text = curStatus;
                 editFrm.Controls.Add(cmbSt);
-                y += 46;
+                y += 45;
 
-                // Comments
-                Lbl("Comments :");
+                AddLabel("Comments :");
                 var txtC = new TextBox
                 {
                     Location = new Point(IX, y),
-                    Size = new Size(245, 26),
+                    Size = new Size(250, 60),
+                    Multiline = true,
                     Text = curComments
                 };
                 editFrm.Controls.Add(txtC);
-                y += 50;
+                y += 80;
+
+                editFrm.Controls.Add(new Label
+                {
+                    Text = "Exam score is refreshed from ucScore for every enrolled subject when you update.",
+                    Location = new Point(LX, y),
+                    Size = new Size(430, 35),
+                    Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
+                    ForeColor = Color.DimGray
+                });
+                y += 45;
 
                 var btnUpd = new Button
                 {
-                    Text = "Update",
+                    Text = "Save",
                     Location = new Point(IX, y),
                     Size = new Size(100, 32),
                     BackColor = Color.SteelBlue,
                     ForeColor = Color.White,
-                    FlatStyle = FlatStyle.Flat,
-                    DialogResult = DialogResult.OK
+                    FlatStyle = FlatStyle.Flat
                 };
                 btnUpd.FlatAppearance.BorderSize = 0;
 
@@ -634,88 +754,113 @@ namespace SchoolManagementSystem.Forms
 
                 editFrm.Controls.Add(btnUpd);
                 editFrm.Controls.Add(btnCnc);
-                editFrm.AcceptButton = btnUpd;
                 editFrm.CancelButton = btnCnc;
+                editFrm.AcceptButton = btnUpd;
 
-                if (editFrm.ShowDialog() != DialogResult.OK) return;
-
-                try
+                bool saved = false;
+                btnUpd.Click += (s, ev) =>
                 {
-                    string update = @"
-                        UPDATE Evaluations SET
-                            Score           = @Score,
-                            AttendanceScore = @AttendanceScore,
-                            Status          = @Status,
-                            Comments        = @Comments
-                        WHERE EvaluationID = @EvaluationID";
-
-                    var param = new[]
+                    try
                     {
-                        new SqlParameter("@Score",           nudExam.Value),
-                        new SqlParameter("@AttendanceScore", nudAtt.Value),
-                        new SqlParameter("@Status",          cmbSt.Text),
-                        new SqlParameter("@Comments",        string.IsNullOrEmpty(txtC.Text.Trim())
-                                                             ? (object)DBNull.Value
-                                                             : txtC.Text.Trim()),
-                        new SqlParameter("@EvaluationID",    evalId)
-                    };
+                        const string update = @"
+UPDATE ev
+SET
+    Score = scoreData.CalculatedExamScore,
+    AttendanceScore = @AttendanceScore,
+    Status = @Status,
+    Comments = @Comments,
+    EvaluationDate = @EvaluationDate
+FROM Evaluations ev
+INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
+CROSS APPLY
+(
+    SELECT CAST(ROUND(ISNULL(AVG(CAST(sc.Score AS decimal(10,2))), 0), 2) AS decimal(10,2)) AS CalculatedExamScore
+    FROM Scores sc
+    WHERE sc.StudentID = e.StudentID
+      AND sc.SubjectID = e.SubjectID
+) scoreData
+WHERE e.StudentID = @StudentID
+  AND e.Term = @Term";
 
-                    DbHelper.ExecuteNonQuery(update, param);
-                    LoadEvaluations();
-                    MessageBox.Show("Evaluation updated successfully.", "Success",
-                                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("Error updating: " + ex.Message, "Error",
-                                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
+                        DbHelper.ExecuteNonQuery(update, new[]
+                        {
+                            new SqlParameter("@AttendanceScore", nudAtt.Value),
+                            new SqlParameter("@Status", cmbSt.Text),
+                            new SqlParameter("@Comments",
+                                string.IsNullOrWhiteSpace(txtC.Text) ? (object)DBNull.Value : txtC.Text.Trim()),
+                            new SqlParameter("@EvaluationDate", DateTime.Today),
+                            new SqlParameter("@StudentID", studentId),
+                            new SqlParameter("@Term", term)
+                        });
+
+                        saved = true;
+                        editFrm.DialogResult = DialogResult.OK;
+                        editFrm.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("Error updating: " + ex.Message, "Error",
+                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                };
+
+                if (editFrm.ShowDialog() != DialogResult.OK || !saved) return;
+
+                LoadEvaluations();
+                ClearGridSelection();
+                MessageBox.Show("Evaluation batch updated successfully.", "Success",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // DELETE
-        // ════════════════════════════════════════════════════════════════════
         private void btnDelete_Click(object sender, EventArgs e)
         {
             if (UserRole != "Admin")
             {
                 MessageBox.Show("You do not have permission to delete records.",
-                                "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            var row = dgvEvaluations.SelectedRows[0];
-            int evalId = Convert.ToInt32(row.Cells["EvaluationID"].Value);
+            if (dgvEvaluations.SelectedRows.Count == 0) return;
+
+            DataGridViewRow row = dgvEvaluations.SelectedRows[0];
+            int studentId = GetSelectedStudentId();
+            string term = GetSelectedTerm();
             string student = row.Cells["StudentName"].Value?.ToString() ?? "";
-            string subject = row.Cells["SubjectName"].Value?.ToString() ?? "";
 
             if (MessageBox.Show(
-                $"Delete evaluation?\n\nStudent : {student}\nSubject : {subject}",
-                "Confirm Delete",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                $"Delete evaluation batch?\n\nStudent : {student}\nTerm : {term}",
+                "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
 
             try
             {
-                DbHelper.ExecuteNonQuery(
-                    "DELETE FROM Evaluations WHERE EvaluationID = @id",
-                    new[] { new SqlParameter("@id", evalId) });
+                const string delete = @"
+DELETE ev
+FROM Evaluations ev
+INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
+WHERE e.StudentID = @StudentID
+  AND e.Term = @Term";
+
+                DbHelper.ExecuteNonQuery(delete, new[]
+                {
+                    new SqlParameter("@StudentID", studentId),
+                    new SqlParameter("@Term", term)
+                });
 
                 LoadEvaluations();
-                MessageBox.Show("Evaluation deleted.", "Success",
-                                MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ClearGridSelection();
+                MessageBox.Show("Evaluation batch deleted.", "Success",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Error: " + ex.Message, "Error",
-                                MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // REFRESH
-        // ════════════════════════════════════════════════════════════════════
         private void btnRefresh_Click(object sender, EventArgs e)
         {
             _loading = true;
@@ -723,6 +868,54 @@ namespace SchoolManagementSystem.Forms
             cmbFilterSubject.SelectedIndex = 0;
             _loading = false;
             LoadEvaluations();
+            ClearGridSelection();
+        }
+
+        private void btnPrint_Click(object sender, EventArgs e)
+        {
+            if (dgvEvaluations.SelectedRows.Count == 0)
+            {
+                MessageBox.Show("Please select an evaluation record to print.",
+                    "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                DataGridViewRow row = dgvEvaluations.SelectedRows[0];
+                int studentId = GetSelectedStudentId();
+                string term = GetSelectedTerm();
+                DataTable details = LoadSelectedStudentEvaluationDetails(studentId, term);
+                if (details.Rows.Count == 0)
+                {
+                    MessageBox.Show("No evaluation details were found for printing.",
+                        "Print", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                using (var tempGrid = new DataGridView())
+                {
+                    tempGrid.AutoGenerateColumns = true;
+                    tempGrid.DataSource = details;
+                    if (tempGrid.Columns.Contains("Status")) tempGrid.Columns["Status"].Visible = false;
+                    if (tempGrid.Columns.Contains("Comments")) tempGrid.Columns["Comments"].Visible = false;
+
+                    if (!GridPrintHelper.HasPrintableContent(tempGrid))
+                    {
+                        MessageBox.Show("No printable evaluation details were found.",
+                            "Print", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+
+                    string title = $"Evaluation Report - {row.Cells["StudentName"].Value} - {term}";
+                    new GridPrintHelper(title, tempGrid).ShowPreview();
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error preparing print preview: " + ex.Message,
+                    "Print Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
     }
 }
