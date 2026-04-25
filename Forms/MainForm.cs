@@ -2,12 +2,12 @@
 using System.Drawing;
 using System.Windows.Forms;
 using SchoolManagementSystem.UserControls;
-using SchoolManagementSystem.Forms;
 
 namespace SchoolManagementSystem.Forms
 {
     public partial class MainForm : Form
     {
+        
         public int CurrentUserId { get; private set; }
         public string CurrentUserRole { get; private set; }
 
@@ -134,13 +134,23 @@ namespace SchoolManagementSystem.Forms
         // ════════════════════════════════════════════════
         public void NavigateToEnrollment(int studentId = -1)
         {
+            // ✅ Always create a fresh instance — never reuse a potentially
+            // disposed control. ShowControl handles disposal of the old one.
             var uc = new ucEnrollment();
-            uc.UserRole = CurrentUserRole; // ✅ must be before ShowControl so Load event sees it
+            uc.UserRole = CurrentUserRole;
+
+            // ✅ Use ShowControl — keeps currentControl tracking correct
+            // and properly disposes the previous control
             ShowControl(uc);
             HighlightButton(btnEnrollment);
 
+            // ✅ PreSelectStudent AFTER ShowControl — by this point the
+            // control is added to the panel and its Load event has fired,
+            // so LoadStudentsCombo() has already populated the list
             if (studentId > 0)
+            {
                 uc.PreSelectStudent(studentId);
+            }
         }
 
         // ════════════════════════════════════════════════

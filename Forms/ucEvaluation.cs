@@ -10,6 +10,8 @@ namespace SchoolManagementSystem.Forms
 {
     public partial class ucEvaluation : UserControl
     {
+        // ?? Add with other private fields ?????????????????????????????????????
+        private DataTable _evaluationData;
         public string UserRole { get; set; } = "";
 
         private const decimal EXAM_WEIGHT = 0.7m;
@@ -151,6 +153,7 @@ GROUP BY s.StudentID, s.FullName, e.Term
 ORDER BY s.FullName, e.Term";
 
                 DataTable dt = DbHelper.ExecuteQuery(query, parameters.ToArray());
+                _evaluationData = dt;   // ? store raw DataTable BEFORE CellFormatting touches values
                 dt.Columns.Add("Remark", typeof(string));
 
                 foreach (DataRow row in dt.Rows)
@@ -392,8 +395,19 @@ ORDER BY s.FullName, e.Term";
 
         private void ClearGridSelection()
         {
-            dgvEvaluations.ClearSelection();
-            dgvEvaluations.CurrentCell = null;
+            // ? BeginInvoke defers until AFTER the grid finishes binding/painting
+            // Calling ClearSelection() immediately after DataSource= is set is too
+            // early — WinForms re-selects row 0 after the bind completes
+            BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    dgvEvaluations.ClearSelection();
+                    if (dgvEvaluations.Rows.Count > 0)
+                        dgvEvaluations.CurrentCell = null;
+                }
+                catch { /* safe to ignore */ }
+            }));
         }
 
         private DataTable LoadReadyEvaluationCandidates()
@@ -613,57 +627,79 @@ ORDER BY sub.SubjectName";
             string term = GetSelectedTerm();
             string student = row.Cells["StudentName"].Value?.ToString() ?? "";
             string currentClass = row.Cells["Class"].Value?.ToString() ?? "";
-            decimal curExam = row.Cells["ExamScore"].Value != DBNull.Value
-                ? Convert.ToDecimal(row.Cells["ExamScore"].Value) : 0m;
-            decimal curAttendance = row.Cells["AttendanceScore"].Value != DBNull.Value
-                ? Convert.ToDecimal(row.Cells["AttendanceScore"].Value) : 0m;
-            string curStatus = row.Cells["Status"].Value?.ToString() ?? "Completed";
-            string curComments = row.Cells["Comments"].Value?.ToString() ?? "";
+
+            // ? ROOT CAUSE FIX — read raw decimals from _evaluationData, NOT from
+            //    grid cells. Grid cells return formatted strings like "92.67%"
+            //    because CellFormatting sets e.Value = $"{val:0.##}%" which makes
+            //    Convert.ToDecimal() throw a FormatException and silently crash.
+            decimal curExam = 0m;
+            decimal curAttendance = 0m;
+            string curStatus = "Completed";
+            string curComments = "";
+
+            if (_evaluationData != null)
+            {
+                // Find matching row in the raw DataTable by StudentID + Term
+                string filter = $"StudentID = {studentId} AND Term = '{term.Replace("'", "''")}'";
+                DataRow[] found = _evaluationData.Select(filter);
+
+                if (found.Length > 0)
+                {
+                    DataRow dr = found[0];
+                    curExam = dr["ExamScore"] != DBNull.Value
+                                    ? Convert.ToDecimal(dr["ExamScore"]) : 0m;
+                    curAttendance = dr["AttendanceScore"] != DBNull.Value
+                                    ? Convert.ToDecimal(dr["AttendanceScore"]) : 0m;
+                    curStatus = dr["Status"]?.ToString() ?? "Completed";
+                    curComments = dr["Comments"]?.ToString() ?? "";
+                }
+            }
 
             using (var editFrm = new Form())
             {
-                editFrm.Text = $"Edit - {student} ({term})";
-                editFrm.Size = new Size(490, 390);
+                editFrm.Text = $"Edit — {student}  ({term})";
+                editFrm.Size = new Size(490, 400);
                 editFrm.StartPosition = FormStartPosition.CenterParent;
                 editFrm.FormBorderStyle = FormBorderStyle.FixedDialog;
                 editFrm.MaximizeBox = false;
                 editFrm.BackColor = Color.White;
 
-                const int LX = 20;
-                const int IX = 190;
-                const int LW = 160;
+                const int LX = 20, IX = 195, LW = 165;
                 int y = 20;
 
-                void AddLabel(string text) => editFrm.Controls.Add(new Label
+                void AddLbl(string text) => editFrm.Controls.Add(new Label
                 {
                     Text = text,
-                    Location = new Point(LX, y + 5),
+                    Location = new Point(LX, y + 4),
                     Size = new Size(LW, 20),
                     Font = new Font("Segoe UI", 9f, FontStyle.Bold)
                 });
 
-                AddLabel("Student :");
+                // ?? Student info (read-only) ???????????????????????????????????
+                AddLbl("Student :");
                 editFrm.Controls.Add(new Label
                 {
                     Text = $"{student}   |   {currentClass}   |   {term}",
-                    Location = new Point(IX, y + 5),
-                    Size = new Size(250, 20),
+                    Location = new Point(IX, y + 4),
+                    Size = new Size(270, 20),
                     Font = new Font("Segoe UI", 9f)
                 });
-                y += 40;
+                y += 42;
 
-                AddLabel("Average Exam (70%) :");
+                // ?? Avg Exam Score (read-only — auto from ucScore) ?????????????
+                AddLbl("Avg Exam (70%) :");
                 editFrm.Controls.Add(new Label
                 {
-                    Text = $"{curExam:0.##}%  (auto from ucScore)",
-                    Location = new Point(IX, y + 5),
-                    Size = new Size(220, 20),
+                    Text = $"{curExam:0.##}%  (auto-calculated from ucScore)",
+                    Location = new Point(IX, y + 4),
+                    Size = new Size(260, 20),
                     Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                     ForeColor = Color.SteelBlue
                 });
-                y += 40;
+                y += 42;
 
-                AddLabel("Attendance (30%) :");
+                // ?? Attendance (editable) ??????????????????????????????????????
+                AddLbl("Attendance (30%) :");
                 var nudAtt = new NumericUpDown
                 {
                     Location = new Point(IX, y),
@@ -674,21 +710,22 @@ ORDER BY sub.SubjectName";
                     Value = curAttendance
                 };
                 editFrm.Controls.Add(nudAtt);
-                y += 45;
+                y += 46;
 
+                // ?? Live final score preview ???????????????????????????????????
                 var lblFinal = new Label
                 {
                     Location = new Point(LX, y),
-                    Size = new Size(430, 24),
-                    Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                    ForeColor = Color.DarkBlue
+                    Size = new Size(440, 26),
+                    Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
                 };
                 editFrm.Controls.Add(lblFinal);
 
                 void UpdatePreview()
                 {
                     decimal final = (curExam * EXAM_WEIGHT) + (nudAtt.Value * ATTENDANCE_WEIGHT);
-                    lblFinal.Text = $"Final Score: {final:0.##}%  ->  {(final >= PASS_MARK ? "PASSED" : "FAILED")}";
+                    lblFinal.Text = $"Final Score : {final:0.##}%   ?   " +
+                                         (final >= PASS_MARK ? "?  PASSED" : "?  FAILED");
                     lblFinal.ForeColor = final >= PASS_MARK ? Color.DarkGreen : Color.DarkRed;
                 }
 
@@ -696,7 +733,8 @@ ORDER BY sub.SubjectName";
                 UpdatePreview();
                 y += 40;
 
-                AddLabel("Status :");
+                // ?? Status ?????????????????????????????????????????????????????
+                AddLbl("Status :");
                 var cmbSt = new ComboBox
                 {
                     Location = new Point(IX, y),
@@ -706,29 +744,32 @@ ORDER BY sub.SubjectName";
                 cmbSt.Items.AddRange(new object[] { "Completed", "Incomplete" });
                 cmbSt.Text = curStatus;
                 editFrm.Controls.Add(cmbSt);
-                y += 45;
+                y += 46;
 
-                AddLabel("Comments :");
+                // ?? Comments ???????????????????????????????????????????????????
+                AddLbl("Comments :");
                 var txtC = new TextBox
                 {
                     Location = new Point(IX, y),
-                    Size = new Size(250, 60),
+                    Size = new Size(255, 55),
                     Multiline = true,
                     Text = curComments
                 };
                 editFrm.Controls.Add(txtC);
-                y += 80;
+                y += 68;
 
+                // ?? Info note ??????????????????????????????????????????????????
                 editFrm.Controls.Add(new Label
                 {
-                    Text = "Exam score is refreshed from ucScore for every enrolled subject when you update.",
+                    Text = "?  Exam score is always refreshed from ucScore on save.",
                     Location = new Point(LX, y),
-                    Size = new Size(430, 35),
+                    Size = new Size(440, 18),
                     Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
                     ForeColor = Color.DimGray
                 });
-                y += 45;
+                y += 32;
 
+                // ?? Buttons ????????????????????????????????????????????????????
                 var btnUpd = new Button
                 {
                     Text = "Save",
@@ -744,7 +785,7 @@ ORDER BY sub.SubjectName";
                 {
                     Text = "Cancel",
                     Location = new Point(IX + 115, y),
-                    Size = new Size(80, 32),
+                    Size = new Size(85, 32),
                     BackColor = Color.DimGray,
                     ForeColor = Color.White,
                     FlatStyle = FlatStyle.Flat,
@@ -755,52 +796,59 @@ ORDER BY sub.SubjectName";
                 editFrm.Controls.Add(btnUpd);
                 editFrm.Controls.Add(btnCnc);
                 editFrm.CancelButton = btnCnc;
-                editFrm.AcceptButton = btnUpd;
 
+                // ? FIX — wire Save click BEFORE ShowDialog
                 bool saved = false;
                 btnUpd.Click += (s, ev) =>
                 {
                     try
                     {
-                        const string update = @"
-UPDATE ev
-SET
-    Score = scoreData.CalculatedExamScore,
-    AttendanceScore = @AttendanceScore,
-    Status = @Status,
-    Comments = @Comments,
-    EvaluationDate = @EvaluationDate
-FROM Evaluations ev
-INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
-CROSS APPLY
-(
-    SELECT CAST(ROUND(ISNULL(AVG(CAST(sc.Score AS decimal(10,2))), 0), 2) AS decimal(10,2)) AS CalculatedExamScore
-    FROM Scores sc
-    WHERE sc.StudentID = e.StudentID
-      AND sc.SubjectID = e.SubjectID
-) scoreData
-WHERE e.StudentID = @StudentID
-  AND e.Term = @Term";
+                        // ? Refresh ExamScore from Scores table on every save
+                        // so it always reflects the latest ucScore entries
+                        const string updateSql = @"
+                    UPDATE ev
+                    SET
+                        Score           = scoreData.CalculatedExamScore,
+                        AttendanceScore = @AttendanceScore,
+                        Status          = @Status,
+                        Comments        = @Comments,
+                        EvaluationDate  = @EvaluationDate
+                    FROM Evaluations ev
+                    INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
+                    CROSS APPLY
+                    (
+                        SELECT CAST(ROUND(
+                            ISNULL(AVG(CAST(sc.Score AS decimal(10,2))), 0)
+                        , 2) AS decimal(10,2)) AS CalculatedExamScore
+                        FROM Scores sc
+                        WHERE sc.StudentID = e.StudentID
+                          AND sc.SubjectID = e.SubjectID
+                    ) scoreData
+                    WHERE e.StudentID = @StudentID
+                      AND e.Term      = @Term";
 
-                        DbHelper.ExecuteNonQuery(update, new[]
+                        DbHelper.ExecuteNonQuery(updateSql, new[]
                         {
-                            new SqlParameter("@AttendanceScore", nudAtt.Value),
-                            new SqlParameter("@Status", cmbSt.Text),
-                            new SqlParameter("@Comments",
-                                string.IsNullOrWhiteSpace(txtC.Text) ? (object)DBNull.Value : txtC.Text.Trim()),
-                            new SqlParameter("@EvaluationDate", DateTime.Today),
-                            new SqlParameter("@StudentID", studentId),
-                            new SqlParameter("@Term", term)
-                        });
+                    new SqlParameter("@AttendanceScore", nudAtt.Value),
+                    new SqlParameter("@Status",          cmbSt.Text),
+                    new SqlParameter("@Comments",
+                        string.IsNullOrWhiteSpace(txtC.Text)
+                        ? (object)DBNull.Value
+                        : txtC.Text.Trim()),
+                    new SqlParameter("@EvaluationDate",  DateTime.Today),
+                    new SqlParameter("@StudentID",       studentId),
+                    new SqlParameter("@Term",            term)
+                });
 
                         saved = true;
+
+                        // ? Close FIRST, then set DialogResult — prevents double-close
                         editFrm.DialogResult = DialogResult.OK;
-                        editFrm.Close();
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("Error updating: " + ex.Message, "Error",
-                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show("Error updating: " + ex.Message,
+                            "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     }
                 };
 
@@ -808,7 +856,7 @@ WHERE e.StudentID = @StudentID
 
                 LoadEvaluations();
                 ClearGridSelection();
-                MessageBox.Show("Evaluation batch updated successfully.", "Success",
+                MessageBox.Show("Evaluation updated successfully.", "Success",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }

@@ -5,6 +5,7 @@ using System.Data.SqlClient;
 using System.Drawing;
 using System.Windows.Forms;
 using SchoolManagementSystem.DataAccess;
+using SchoolManagementSystem.UserControls;
 
 namespace SchoolManagementSystem.Forms
 {
@@ -17,7 +18,7 @@ namespace SchoolManagementSystem.Forms
 
         public ucEnrollment()
         {
-          
+
             InitializeComponent();
         }
 
@@ -123,7 +124,7 @@ namespace SchoolManagementSystem.Forms
                                   && cmbStudents.SelectedValue != DBNull.Value;
 
                 string term = cmbTerm.SelectedItem?.ToString() ?? "";
-                      
+
                 if (hasStudent && !string.IsNullOrEmpty(term))
                 {
                     int studentId = Convert.ToInt32(cmbStudents.SelectedValue);
@@ -444,23 +445,124 @@ namespace SchoolManagementSystem.Forms
             string subject = row.Cells["SubjectName"].Value?.ToString() ?? "";
             string term = row.Cells["Term"].Value?.ToString() ?? "";
 
-            if (MessageBox.Show(
+            // ✅ Check how many score records exist for this enrollment
+            // so teacher knows what will be deleted
+            int scoreCount = 0;
+            try
+            {
+                object scResult = DbHelper.ExecuteScalar(@"
+            SELECT COUNT(*)
+            FROM   Scores sc
+            INNER JOIN Enrollments e
+                ON e.StudentID = sc.StudentID
+               AND e.SubjectID = sc.SubjectID
+            WHERE e.EnrollmentID = @EnrollmentID",
+                    new[] { new SqlParameter("@EnrollmentID", enrollmentId) });
+
+                scoreCount = scResult != null && scResult != DBNull.Value
+                             ? Convert.ToInt32(scResult) : 0;
+            }
+            catch { /* non-critical for count */ }
+
+            // ✅ Build confirmation message — warn if scores will also be deleted
+            string confirmMsg =
                 $"Remove this enrollment?\n\n" +
                 $"Student : {student}\n" +
                 $"Subject : {subject}\n" +
-                $"Term    : {term}",
-                "Confirm Remove",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning) != DialogResult.Yes)
+                $"Term    : {term}\n";
+
+            if (scoreCount > 0)
+            {
+                confirmMsg +=
+                    $"\n⚠  WARNING: This student has {scoreCount} score record(s) " +
+                    $"for this subject.\n" +
+                    $"All related scores will also be permanently deleted.";
+            }
+
+            if (MessageBox.Show(confirmMsg, "Confirm Remove",
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Warning) != DialogResult.Yes)
                 return;
 
+            // ✅ Use transaction — both deletes must succeed or both roll back
             try
             {
-                string deleteQuery = "DELETE FROM Enrollments WHERE EnrollmentID = @id";
-                var deleteParam = new[] { new SqlParameter("@id", enrollmentId) };
-                DbHelper.ExecuteNonQuery(deleteQuery, deleteParam);
+                using (SqlConnection conn = DbHelper.GetOpenConnection())
+                using (SqlTransaction tran = conn.BeginTransaction())
+                {
+                    try
+                    {
+                        // ── Step 1: Delete Scores first (child records) ────────────
+                        // Must delete scores BEFORE enrollment because Scores links
+                        // to StudentID+SubjectID which is derived from Enrollment
+                        if (scoreCount > 0)
+                        {
+                            using (var cmdScore = new SqlCommand(@"
+                        DELETE sc
+                        FROM   Scores sc
+                        INNER JOIN Enrollments e
+                            ON e.StudentID = sc.StudentID
+                           AND e.SubjectID = sc.SubjectID
+                        WHERE  e.EnrollmentID = @EnrollmentID",
+                                conn, tran))
+                            {
+                                cmdScore.Parameters.AddWithValue("@EnrollmentID", enrollmentId);
+                                cmdScore.ExecuteNonQuery();
+                            }
+                        }
 
-                // Reload — keep student filter if one is selected
+                        // ── Step 2: Delete Evaluations linked to this enrollment ───
+                        // Evaluations also reference EnrollmentID — must clean these
+                        using (var cmdEval = new SqlCommand(@"
+                    DELETE FROM Evaluations
+                    WHERE EnrollmentID = @EnrollmentID",
+                            conn, tran))
+                        {
+                            cmdEval.Parameters.AddWithValue("@EnrollmentID", enrollmentId);
+                            cmdEval.ExecuteNonQuery();
+                        }
+
+                        // ── Step 3: Delete Attendance records ──────────────────────
+                        using (var cmdAtt = new SqlCommand(@"
+                    DELETE FROM Attendance
+                    WHERE EnrollmentID = @EnrollmentID",
+                            conn, tran))
+                        {
+                            cmdAtt.Parameters.AddWithValue("@EnrollmentID", enrollmentId);
+                            cmdAtt.ExecuteNonQuery();
+                        }
+
+                        // ── Step 4: Delete Assignments records ─────────────────────
+                        using (var cmdAssign = new SqlCommand(@"
+                    DELETE FROM Assignments
+                    WHERE EnrollmentID = @EnrollmentID",
+                            conn, tran))
+                        {
+                            cmdAssign.Parameters.AddWithValue("@EnrollmentID", enrollmentId);
+                            cmdAssign.ExecuteNonQuery();
+                        }
+
+                        // ── Step 5: Finally delete the Enrollment itself ───────────
+                        using (var cmdEnroll = new SqlCommand(@"
+                    DELETE FROM Enrollments
+                    WHERE EnrollmentID = @EnrollmentID",
+                            conn, tran))
+                        {
+                            cmdEnroll.Parameters.AddWithValue("@EnrollmentID", enrollmentId);
+                            cmdEnroll.ExecuteNonQuery();
+                        }
+
+                        // ── Commit all or nothing ──────────────────────────────────
+                        tran.Commit();
+                    }
+                    catch
+                    {
+                        tran.Rollback();
+                        throw;
+                    }
+                }
+
+                // ── Reload grid keeping student filter if selected ─────────────
                 bool hasStudent = cmbStudents.SelectedIndex > 0
                                   && cmbStudents.SelectedValue != null
                                   && cmbStudents.SelectedValue != DBNull.Value;
@@ -469,14 +571,19 @@ namespace SchoolManagementSystem.Forms
                 {
                     int studentId = Convert.ToInt32(cmbStudents.SelectedValue);
                     LoadEnrollmentsGrid(studentId);
-                    LoadSubjectsCombo(); // restore removed subject back into list
+                    LoadSubjectsCombo();
                 }
                 else
                 {
                     LoadEnrollmentsGrid();
                 }
 
-                MessageBox.Show("Enrollment removed successfully.", "Success",
+                string successMsg = scoreCount > 0
+                    ? $"Enrollment removed successfully.\n" +
+                      $"{scoreCount} related score record(s) were also deleted."
+                    : "Enrollment removed successfully.";
+
+                MessageBox.Show(successMsg, "Success",
                                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
@@ -486,9 +593,6 @@ namespace SchoolManagementSystem.Forms
             }
         }
 
-        // ════════════════════════════════════════════════
-        // REFRESH BUTTON
-        // ════════════════════════════════════════════════
         private void btnRefresh_Click(object sender, EventArgs e)
         {
             _loading = true;
@@ -506,7 +610,6 @@ namespace SchoolManagementSystem.Forms
                     "Print", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-
             try
             {
                 new GridPrintHelper("Enrollment Report", dgvEnrollments).ShowPreview();
@@ -517,24 +620,38 @@ namespace SchoolManagementSystem.Forms
                     "Print Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
-
-        // ════════════════════════════════════════════════
-        // PRE-SELECT STUDENT (from ucStudents Enroll click)
-        // ════════════════════════════════════════════════
+        //Preselection
+        // ✅ This must exist in ucEnrollment.cs
         public void PreSelectStudent(int studentId)
         {
-            _loading = true;
-            LoadStudentsCombo();
-            _loading = false;
-
-            cmbStudents.SelectedValue = studentId;
-
-            if (cmbStudents.SelectedValue == null
-                || Convert.ToInt32(cmbStudents.SelectedValue) != studentId)
+            try
             {
-                MessageBox.Show("Student not found. Please refresh.",
-                                "Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _loading = true;
+                LoadStudentsCombo();
+                _loading = false;
+
+                cmbStudents.SelectedValue = studentId;
+
+                if (cmbStudents.SelectedValue == null
+                    || cmbStudents.SelectedValue == DBNull.Value
+                    || Convert.ToInt32(cmbStudents.SelectedValue) != studentId)
+                {
+                    MessageBox.Show(
+                        "Student not found in enrollment list.\nPlease refresh and try again.",
+                        "Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // ✅ Manually trigger grid + subject filter
+                LoadEnrollmentsGrid(studentId);
+                LoadSubjectsCombo();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error pre-selecting student: " + ex.Message,
+                                "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }
 }
+        
