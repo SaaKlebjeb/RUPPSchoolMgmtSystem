@@ -22,6 +22,7 @@ namespace SchoolManagementSystem.Forms
 
         private const decimal EXAM_WEIGHT = 0.7m;
         private const decimal ATTENDANCE_WEIGHT = 0.3m;
+        private const decimal MAX_ATTENDANCE_SCORE = 10.0m;
         private const decimal PASS_MARK = 50.0m;
 
         private readonly DataTable _candidates;
@@ -226,12 +227,12 @@ namespace SchoolManagementSystem.Forms
             {
                 Dock = DockStyle.Fill,
                 Minimum = 0,
-                Maximum = 100,
+                Maximum = MAX_ATTENDANCE_SCORE,
                 DecimalPlaces = 2,
                 Font = new Font("Segoe UI", 9f),
                 Margin = new Padding(0, 4, 0, 4)
             };
-            AddRow("Attendance (30%) :", nudAttendance);
+            AddRow("Attendance (0 - 10) :", nudAttendance);
 
             lblPreview = new Label
             {
@@ -323,12 +324,25 @@ namespace SchoolManagementSystem.Forms
         private void UpdatePreview()
         {
             decimal averageExam = CurrentCandidate?.AverageExamScore ?? 0m;
-            decimal final = (averageExam * EXAM_WEIGHT) + (nudAttendance.Value * ATTENDANCE_WEIGHT);
+            decimal final = (averageExam * EXAM_WEIGHT) + ConvertAttendanceToWeightedPercent(nudAttendance.Value);
             bool passed = final >= PASS_MARK;
 
-            lblPreview.Text = $"Final Score: {final:0.##}%    (Exam {averageExam:0.##}x70% + Att {nudAttendance.Value:0.##}x30%)\n" +
+            lblPreview.Text = $"Final Score: {final:0.##}%    (Exam {averageExam:0.##}x70% + Att {nudAttendance.Value:0.##}/10x30%)\n" +
                               (passed ? "PASSED" : "FAILED") + $"   (need >= {PASS_MARK}%)";
             lblPreview.ForeColor = passed ? Color.DarkGreen : Color.DarkRed;
+        }
+
+        private static decimal ClampAttendanceScore(decimal attendanceScore)
+        {
+            if (attendanceScore < 0m) return 0m;
+            if (attendanceScore > MAX_ATTENDANCE_SCORE) return MAX_ATTENDANCE_SCORE;
+            return attendanceScore;
+        }
+
+        private static decimal ConvertAttendanceToWeightedPercent(decimal attendanceScore)
+        {
+            decimal normalizedAttendance = ClampAttendanceScore(attendanceScore) * 10m;
+            return normalizedAttendance * ATTENDANCE_WEIGHT;
         }
 
         private DataTable LoadEvaluationDetails(int studentId, string term)
@@ -391,7 +405,7 @@ ORDER BY sub.SubjectName";
             SelectedStudentName = CurrentCandidate.StudentName;
             SelectedTerm = CurrentCandidate.Term;
             AverageExamScore = CurrentCandidate.AverageExamScore;
-            AttendanceScore = nudAttendance.Value;
+            AttendanceScore = ClampAttendanceScore(nudAttendance.Value);
             Status = cmbStatus.Text;
             Comments = txtComments.Text.Trim();
             EvaluationItems = new List<EvaluationBatchItem>();

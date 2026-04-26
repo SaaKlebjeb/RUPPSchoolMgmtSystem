@@ -164,7 +164,7 @@ namespace SchoolManagementSystem.Forms
             bottomRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
             // Recent evaluations panel
-            var pnlRecent = MakeSectionPanel(0, 0, 0, 0, "🕐  Recent Evaluations (Last 8)", "");
+            var pnlRecent = MakeSectionPanel(0, 0, 0, 0, "🕐  Recent Evaluations (Last 8)", "pnlRecentContent");
             pnlRecent.Dock = DockStyle.Fill;
             pnlRecent.Margin = new Padding(0, 0, 8, 0);
 
@@ -172,7 +172,8 @@ namespace SchoolManagementSystem.Forms
             {
                 Name = "dgvRecent",
                 Dock = DockStyle.Fill,
-                Margin = new Padding(6, 34, 6, 6),
+                Margin = new Padding(0),   // ✅ Margin has no effect in Panel;
+                                           // inner content panel handles 
                 BackgroundColor = Color.White,
                 BorderStyle = BorderStyle.None,
                 RowHeadersVisible = false,
@@ -191,24 +192,30 @@ namespace SchoolManagementSystem.Forms
             dgvRecent.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
             dgvRecent.EnableHeadersVisualStyles = false;
             dgvRecent.DataError += (s, ev) => ev.ThrowException = false;
-            pnlRecent.Controls.Add(dgvRecent);
+            // ✅ Add to the inner content panel (Dock=Fill, sits below the strip) — not directly to pnlRecent
+            var recentContent = pnlRecent.Controls.OfType<Panel>()
+                .FirstOrDefault(p => p.Name == "pnlRecentContent");
+            (recentContent ?? pnlRecent).Controls.Add(dgvRecent);
             bottomRow.Controls.Add(pnlRecent, 0, 0);
 
             // Not enrolled panel
-            var pnlNotEnrolled = MakeSectionPanel(0, 0, 0, 0, "⚠️  Students Not Yet Enrolled", "");
+            var pnlNotEnrolled = MakeSectionPanel(0, 0, 0, 0, "⚠️  Students Not Yet Enrolled", "pnlNotEnrolledContent");
             pnlNotEnrolled.Dock = DockStyle.Fill;
-            pnlNotEnrolled.Margin = new Padding(8, 0, 0, 0);
+            pnlNotEnrolled.Margin = new Padding(8, 10, 0, 0);
 
             var lstNotEnrolled = new ListBox
             {
                 Name = "lstNotEnrolled",
                 Dock = DockStyle.Fill,
-                Margin = new Padding(6, 34, 6, 6),
+                Margin = new Padding(0),
                 Font = new Font("Segoe UI", 9.5f),
                 BorderStyle = BorderStyle.None,
                 BackColor = Color.White
             };
-            pnlNotEnrolled.Controls.Add(lstNotEnrolled);
+            // ✅ Route into the inner content panel so it clears the strip header
+            var notEnrolledContent = pnlNotEnrolled.Controls.OfType<Panel>()
+                .FirstOrDefault(p => p.Name == "pnlNotEnrolledContent");
+            (notEnrolledContent ?? pnlNotEnrolled).Controls.Add(lstNotEnrolled);
             bottomRow.Controls.Add(pnlNotEnrolled, 1, 0);
 
             root.Controls.Add(bottomRow, 0, 3);
@@ -497,8 +504,6 @@ namespace SchoolManagementSystem.Forms
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.White
             });
-            pnl.Controls.Add(strip);
-
             if (!string.IsNullOrEmpty(contentName))
             {
                 var content = new Panel
@@ -510,6 +515,13 @@ namespace SchoolManagementSystem.Forms
                 };
                 pnl.Controls.Add(content);
             }
+
+            // Add Dock=Fill content first, then the top-docked controls.
+            // Otherwise the fill area can sit underneath the header strip and clip
+            // the first list row / text at the top of the panel.
+            var topGap = new Panel { Dock = DockStyle.Top, Height = 4, BackColor = Color.White };
+            pnl.Controls.Add(topGap);
+            pnl.Controls.Add(strip);
 
             return pnl;
         }

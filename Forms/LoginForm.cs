@@ -19,6 +19,7 @@ namespace SchoolManagementSystem.Forms
         {
             InitializeComponent();
             SetupPasswordField();
+            this.AcceptButton = btnLogin;   // ✅ Enter key anywhere on the form triggers Login
         }
 
         // ────────────────────────────────────────────────────────────────────

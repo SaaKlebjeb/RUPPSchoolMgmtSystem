@@ -22,6 +22,7 @@ namespace SchoolManagementSystem.Forms
             cmbRole.Items.Add("Teacher");
             cmbRole.Items.Add("Admin");
             cmbRole.SelectedIndex = 0; // default to Teacher
+            this.AcceptButton = btnSignUp;  // ✅ Enter key anywhere on the form triggers Sign Up
         }
 
         private void btnSignUp_Click(object sender, EventArgs e)

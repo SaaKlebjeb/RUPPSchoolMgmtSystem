@@ -33,10 +33,10 @@ namespace SchoolManagementSystem.Forms
 
         private static readonly string[] AcademicYears =
         {
-            "Y1 2024-2025 ",
-            "Y2 2025-2026 ",
-            "Y3 2026-2027 ",
-            "Y4 2027-2028 ",
+            "Y1 2024-2025",
+            "Y2 2025-2026",
+            "Y3 2026-2027",
+            "Y4 2027-2028",
         };
 
 
@@ -894,11 +894,24 @@ namespace SchoolManagementSystem.Forms
                     ? cls.ToString() : "";
 
                 // ✅ Pre-fill AcademicYear from student record
-                object yr = DbHelper.ExecuteScalar(
-                    "SELECT AcademicYear FROM Students WHERE StudentID = @id",
-                    new[] { new SqlParameter("@id", sid) });
-                if (yr != null && yr != DBNull.Value)
-                    cmbAcademicYear.Text = yr.ToString();
+                // ✅ Load Acad. Year directly from Enrollments so it always matches
+                //    what ucEnrollment stored — prevents manual mismatch
+                DataTable dtTerms = DbHelper.ExecuteQuery(@"
+    SELECT DISTINCT Term
+    FROM   Enrollments
+    WHERE  StudentID = @sid
+    ORDER  BY Term",
+                    new[] { new SqlParameter("@sid", sid) });
+
+                cmbAcademicYear.Items.Clear();
+                foreach (DataRow termRow in dtTerms.Rows)
+                    cmbAcademicYear.Items.Add(termRow["Term"].ToString().Trim());
+
+                // Auto-select when student belongs to exactly one term
+                if (cmbAcademicYear.Items.Count == 1)
+                    cmbAcademicYear.SelectedIndex = 0;
+                else
+                    cmbAcademicYear.SelectedIndex = -1;
 
                 // ✅ NEW — filter Subject combo to only enrolled subjects for this student
                 DataTable dtSub = DbHelper.ExecuteQuery(@"
@@ -1142,12 +1155,47 @@ namespace SchoolManagementSystem.Forms
 
             try
             {
+                // ✅ Check if an evaluation already exists for this student+term
+                // If yes — warn teacher the evaluation's exam score will become stale
+                // until next Edit+Save in ucEvaluation (which auto-recalculates from Scores)
+                string term = row.Cells["AcademicYear"].Value?.ToString() ?? "";
+                int studentIdForCheck = Convert.ToInt32(row.Cells["ScoreID"].Value); // just for block scope
+
+                // Re-read studentId from the actual Scores record
+                object evalCheck = DbHelper.ExecuteScalar(@"
+        SELECT COUNT(*)
+        FROM   Evaluations ev
+        INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
+        INNER JOIN Scores sc
+               ON sc.StudentID = e.StudentID
+              AND sc.SubjectID = e.SubjectID
+        WHERE  sc.ScoreID = @id",
+                    new[] { new SqlParameter("@id", scoreId) });
+
+                int evalCount = evalCheck != null && evalCheck != DBNull.Value
+                                ? Convert.ToInt32(evalCheck) : 0;
+
+                if (evalCount > 0)
+                {
+                    var warnResult = MessageBox.Show(
+                        $"⚠  An evaluation already exists for {name} in this term.\n\n" +
+                        $"Deleting this score will make the evaluation's Exam Score stale\n" +
+                        $"until a teacher re-opens and saves the evaluation in ucEvaluation\n" +
+                        $"(it will auto-recalculate from remaining scores).\n\n" +
+                        $"Delete this score anyway?",
+                        "Evaluation Exists — Confirm",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+
+                    if (warnResult != DialogResult.Yes) return;
+                }
+
                 DbHelper.ExecuteNonQuery(
                     "DELETE FROM Scores WHERE ScoreID = @id",
                     new[] { new SqlParameter("@id", scoreId) });
                 LoadScores();
-                MessageBox.Show("Score deleted.", "Success",
-                                MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Score deleted." +
+                                (evalCount > 0 ? "\n\nReminder: Open ucEvaluation and re-save\nthis student's evaluation to refresh the exam score." : ""),
+                                "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
