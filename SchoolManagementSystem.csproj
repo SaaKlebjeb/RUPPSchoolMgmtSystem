@@ -121,9 +121,6 @@
     <Compile Include="Forms\ucSubjects.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="Forms\ucSubjects.Designer.cs">
-      <DependentUpon>ucSubjects.cs</DependentUpon>
-    </Compile>
     <Compile Include="Models\Enrollment.cs" />
     <Compile Include="Models\Student.cs" />
     <Compile Include="Models\Subject.cs" />

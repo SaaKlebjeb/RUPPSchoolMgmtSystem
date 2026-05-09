@@ -52,7 +52,7 @@ namespace SchoolManagementSystem.Forms
 
         private void LoadSubjectsSection()
         {
-            var uc = new ucSubjects();
+            var uc = new ucSubject();
             uc.UserRole = CurrentUserRole; // ✅ role passed
             ShowControl(uc);
             HighlightButton(btnSubjects);

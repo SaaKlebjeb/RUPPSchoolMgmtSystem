@@ -19,61 +19,61 @@ namespace SchoolManagementSystem.Forms
         private int _totalStudents = 0;
         private int _totalSubjects = 0;
         private int _totalEnrollments = 0;
-        private int _totalPassed = 0;
-        private int _totalFailed = 0;
+        private int _totalPassed = 0;      // ← Now: count of STUDENTS who passed (not subjects)
+        private int _totalFailed = 0;      // ← Now: count of STUDENTS who failed (not subjects)
+        private int _totalEvaluated = 0;   // ← NEW: total unique students with evaluations
         private int _enrolled = 0;
         private int _notEnrolled = 0;
+
         public ucDashboard()
         {
             InitializeComponent();
-           
         }
+
         // ════════════════════════════════════════════════════════════════════
-        // LOAD — wire this in Designer → Events ⚡ → Load → ucDashboard_Load
+        // LOAD
         // ════════════════════════════════════════════════════════════════════
         private void ucDashboard_Load(object sender, EventArgs e)
         {
             this.BackColor = Color.FromArgb(245, 247, 250);
             this.AutoScroll = true;
-            this.HorizontalScroll.Maximum = 0;          // ✅ disable horizontal scroll
-            this.AutoScrollMinSize = new Size(0, 600);   // ✅ only vertical minimum
+            this.HorizontalScroll.Maximum = 0;
+            this.AutoScrollMinSize = new Size(0, 600);
             BuildDashboard();
             LoadAllData();
-
         }
 
         // ════════════════════════════════════════════════════════════════════
-        // BUILD ENTIRE DASHBOARD UI IN CODE — no Designer controls needed
+        // BUILD ENTIRE DASHBOARD UI
         // ════════════════════════════════════════════════════════════════════
         private void BuildDashboard()
         {
             this.Controls.Clear();
 
-            // ── Root layout: anchored left/right/top, grows vertically ────────────
             var root = new TableLayoutPanel
             {
                 Location = new Point(0, 0),
-                Width = this.ClientSize.Width,              // ✅ matches UC width — no horizontal overflow
+                Width = this.ClientSize.Width,
                 Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                 ColumnCount = 1,
                 RowCount = 5,
                 BackColor = Color.FromArgb(245, 247, 250),
                 Padding = new Padding(16, 12, 16, 12),
-                AutoSize = true,                            // ✅ grows height to trigger vertical scrollbar
+                AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink
             };
 
-            // ✅ Keep root width in sync when user resizes the window
             this.Resize += (s, ev) => root.Width = this.ClientSize.Width;
 
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));   // 0 header
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));  // 1 stat cards
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));  // 2 progress
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 350));  // 3 grids ✅ Absolute, NOT Percent
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));   // 4 bottom pad
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));   // header
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));  // stat cards
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));  // progress
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 350));  // grids
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));   // bottom pad
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             this.Controls.Add(root);
-            // ── Row 0: Header ──────────────────────────────────────────────────
+
+            // ── Row 0: Header ──────────────────────────────────────────────
             var pnlHeader = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
 
             pnlHeader.Controls.Add(MakeLabel(
@@ -98,7 +98,6 @@ namespace SchoolManagementSystem.Forms
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
-            // Position right-aligned via Anchor once parent is known
             pnlHeader.Layout += (s, ev) =>
                 btnRefresh.Location = new Point(pnlHeader.Width - btnRefresh.Width, 30);
             btnRefresh.FlatAppearance.BorderSize = 0;
@@ -107,7 +106,7 @@ namespace SchoolManagementSystem.Forms
 
             root.Controls.Add(pnlHeader, 0, 0);
 
-            // ── Row 1: 5 Stat cards ────────────────────────────────────────────
+            // ── Row 1: 5 Stat cards ────────────────────────────────────────
             var cardRow = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -127,7 +126,7 @@ namespace SchoolManagementSystem.Forms
 
             root.Controls.Add(cardRow, 0, 1);
 
-            // ── Row 2: Progress panels side-by-side ────────────────────────────
+            // ── Row 2: Progress panels ─────────────────────────────────────
             var progressRow = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -151,7 +150,7 @@ namespace SchoolManagementSystem.Forms
             progressRow.Controls.Add(pnlPass, 1, 0);
             root.Controls.Add(progressRow, 0, 2);
 
-            // ── Row 3: Recent evaluations + Not enrolled ───────────────────────
+            // ── Row 3: Recent evaluations + Not enrolled ───────────────────
             var bottomRow = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -163,7 +162,6 @@ namespace SchoolManagementSystem.Forms
             bottomRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
             bottomRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            // Recent evaluations panel
             var pnlRecent = MakeSectionPanel(0, 0, 0, 0, "🕐  Recent Evaluations (Last 8)", "pnlRecentContent");
             pnlRecent.Dock = DockStyle.Fill;
             pnlRecent.Margin = new Padding(0, 0, 8, 0);
@@ -172,8 +170,7 @@ namespace SchoolManagementSystem.Forms
             {
                 Name = "dgvRecent",
                 Dock = DockStyle.Fill,
-                Margin = new Padding(0),   // ✅ Margin has no effect in Panel;
-                                           // inner content panel handles 
+                Margin = new Padding(0),
                 BackgroundColor = Color.White,
                 BorderStyle = BorderStyle.None,
                 RowHeadersVisible = false,
@@ -192,13 +189,12 @@ namespace SchoolManagementSystem.Forms
             dgvRecent.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
             dgvRecent.EnableHeadersVisualStyles = false;
             dgvRecent.DataError += (s, ev) => ev.ThrowException = false;
-            // ✅ Add to the inner content panel (Dock=Fill, sits below the strip) — not directly to pnlRecent
+
             var recentContent = pnlRecent.Controls.OfType<Panel>()
                 .FirstOrDefault(p => p.Name == "pnlRecentContent");
             (recentContent ?? pnlRecent).Controls.Add(dgvRecent);
             bottomRow.Controls.Add(pnlRecent, 0, 0);
 
-            // Not enrolled panel
             var pnlNotEnrolled = MakeSectionPanel(0, 0, 0, 0, "⚠️  Students Not Yet Enrolled", "pnlNotEnrolledContent");
             pnlNotEnrolled.Dock = DockStyle.Fill;
             pnlNotEnrolled.Margin = new Padding(8, 10, 0, 0);
@@ -212,7 +208,6 @@ namespace SchoolManagementSystem.Forms
                 BorderStyle = BorderStyle.None,
                 BackColor = Color.White
             };
-            // ✅ Route into the inner content panel so it clears the strip header
             var notEnrolledContent = pnlNotEnrolled.Controls.OfType<Panel>()
                 .FirstOrDefault(p => p.Name == "pnlNotEnrolledContent");
             (notEnrolledContent ?? pnlNotEnrolled).Controls.Add(lstNotEnrolled);
@@ -221,7 +216,7 @@ namespace SchoolManagementSystem.Forms
             root.Controls.Add(bottomRow, 0, 3);
         }
 
-        // ── New stat-card helper that targets a TableLayoutPanel cell ──────────
+        // ── Stat-card helper ───────────────────────────────────────────────
         private void AddStatCardTo(TableLayoutPanel parent, int col,
                                     string title, string value, Color color, string valName)
         {
@@ -277,8 +272,12 @@ namespace SchoolManagementSystem.Forms
             }
         }
 
+        // ════════════════════════════════════════════════════════════════════
+        // STEP 1: FIXED — LoadStatCards now counts STUDENTS (not subjects)
+        // ════════════════════════════════════════════════════════════════════
         private void LoadStatCards()
         {
+            // ── Basic counts ───────────────────────────────────────────────
             _totalStudents = Convert.ToInt32(
                 DbHelper.ExecuteScalar("SELECT COUNT(*) FROM Students") ?? 0);
             _totalSubjects = Convert.ToInt32(
@@ -286,26 +285,51 @@ namespace SchoolManagementSystem.Forms
             _totalEnrollments = Convert.ToInt32(
                 DbHelper.ExecuteScalar("SELECT COUNT(*) FROM Enrollments") ?? 0);
 
-            DataTable dtEval = DbHelper.ExecuteQuery(@"
+            // ── STEP 1A: Get Pass/Fail per STUDENT (grouped by StudentID + Term)
+            // This matches ucEvaluation's grouping logic exactly
+            DataTable dtStudentResults = DbHelper.ExecuteQuery(@"
                 SELECT
-                    SUM(CASE WHEN (ISNULL(Score,0)*0.7 + ISNULL(AttendanceScore,0)*0.3) >= 50
-                             THEN 1 ELSE 0 END) AS Passed,
-                    SUM(CASE WHEN (ISNULL(Score,0)*0.7 + ISNULL(AttendanceScore,0)*0.3) < 50
-                             THEN 1 ELSE 0 END) AS Failed
-                FROM Evaluations");
+                    s.StudentID,
+                    s.FullName,
+                    e.Term,
+                    CAST(ROUND(AVG(CAST(
+                        (ev.Score * 0.7) +
+                        ((CASE
+                            WHEN ev.AttendanceScore > 10 THEN 10
+                            WHEN ev.AttendanceScore < 0 THEN 0
+                            ELSE ev.AttendanceScore
+                        END * 10) * 0.3)
+                    AS decimal(10,2))), 2) AS decimal(10,2)) AS FinalScore
+                FROM Evaluations ev
+                INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
+                INNER JOIN Students s ON e.StudentID = s.StudentID
+                GROUP BY s.StudentID, s.FullName, e.Term
+                HAVING COUNT(*) > 0");
 
-            if (dtEval.Rows.Count > 0)
+            // ── STEP 1B: Count unique students who passed vs failed
+            // A student appears once per term. We count each student-term as one result.
+            _totalPassed = 0;
+            _totalFailed = 0;
+            _totalEvaluated = dtStudentResults.Rows.Count;
+
+            foreach (DataRow row in dtStudentResults.Rows)
             {
-                _totalPassed = dtEval.Rows[0]["Passed"] == DBNull.Value ? 0
-                               : Convert.ToInt32(dtEval.Rows[0]["Passed"]);
-                _totalFailed = dtEval.Rows[0]["Failed"] == DBNull.Value ? 0
-                               : Convert.ToInt32(dtEval.Rows[0]["Failed"]);
+                decimal finalScore = row["FinalScore"] != DBNull.Value
+                    ? Convert.ToDecimal(row["FinalScore"])
+                    : 0m;
+
+                if (finalScore >= 50m)
+                    _totalPassed++;
+                else
+                    _totalFailed++;
             }
 
+            // ── Enrollment counts ──────────────────────────────────────────
             _enrolled = Convert.ToInt32(
                 DbHelper.ExecuteScalar("SELECT COUNT(DISTINCT StudentID) FROM Enrollments") ?? 0);
             _notEnrolled = _totalStudents - _enrolled;
 
+            // ── Update UI ──────────────────────────────────────────────────
             SetLabel("lblStudents", _totalStudents.ToString());
             SetLabel("lblSubjects", _totalSubjects.ToString());
             SetLabel("lblEnrollments", _totalEnrollments.ToString());
@@ -313,8 +337,12 @@ namespace SchoolManagementSystem.Forms
             SetLabel("lblFailed", _totalFailed.ToString());
         }
 
+        // ════════════════════════════════════════════════════════════════════
+        // STEP 2: FIXED — LoadProgressBars uses student-based percentages
+        // ════════════════════════════════════════════════════════════════════
         private void LoadProgressBars()
         {
+            // ── Enrollment Progress ────────────────────────────────────────
             var pnlE = FindByName("pnlEnrollContent") as Panel;
             if (pnlE != null)
             {
@@ -332,39 +360,76 @@ namespace SchoolManagementSystem.Forms
                     pctNot, Color.FromArgb(231, 76, 60), 56);
             }
 
+            // ── STEP 2A: Pass/Fail Progress — based on total evaluated students
             var pnlP = FindByName("pnlPassContent") as Panel;
             if (pnlP != null)
             {
                 pnlP.Controls.Clear();
-                int total = _totalPassed + _totalFailed;
-                double pctPassed = total > 0 ? (double)_totalPassed / total : 0;
-                double pctFailed = total > 0 ? (double)_totalFailed / total : 0;
 
+                // Use _totalEvaluated as denominator (not _totalPassed + _totalFailed)
+                // This ensures percentages are based on all students who have evaluations
+                int totalEvaluated = _totalEvaluated;
+                double pctPassed = totalEvaluated > 0 ? (double)_totalPassed / totalEvaluated : 0;
+                double pctFailed = totalEvaluated > 0 ? (double)_totalFailed / totalEvaluated : 0;
+
+                // STEP 2B: Match the image format exactly
+                // "Passed: 3 (75%)"  and  "Failed: 1 (25%)"
                 AddProgressRow(pnlP,
-                    $"Passed: {_totalPassed}  ({(int)(pctPassed * 100)}%)",
+                    $"Passed: {_totalPassed} ({(int)(pctPassed * 100)}%)",
                     pctPassed, Color.FromArgb(26, 188, 156), 8);
                 AddProgressRow(pnlP,
-                    $"Failed: {_totalFailed}  ({(int)(pctFailed * 100)}%)",
+                    $"Failed: {_totalFailed} ({(int)(pctFailed * 100)}%)",
                     pctFailed, Color.FromArgb(231, 76, 60), 56);
             }
         }
 
+        // ════════════════════════════════════════════════════════════════════
+        // STEP 3: FIXED — LoadRecentEvaluations uses same grouping as ucEvaluation
+        // ════════════════════════════════════════════════════════════════════
         private void LoadRecentEvaluations()
         {
+            // Same query as ucEvaluation — one row per student per term
             DataTable dt = DbHelper.ExecuteQuery(@"
                 SELECT TOP 8
-                    s.FullName       AS Student,
-                    sub.SubjectName  AS Subject,
-                    CAST(ROUND(ISNULL(ev.Score,0)*0.7 + ISNULL(ev.AttendanceScore,0)*0.3, 1)
-                         AS DECIMAL(5,1))  AS [Final],
-                    CASE WHEN (ISNULL(ev.Score,0)*0.7 + ISNULL(ev.AttendanceScore,0)*0.3) >= 50
-                         THEN 'PASSED' ELSE 'FAILED' END AS Result,
-                    CONVERT(VARCHAR(10), ev.EvaluationDate, 103) AS [Date]
+                    s.FullName   AS Student,
+                    e.Term,
+                    MAX(ISNULL(e.Class, s.Class))  AS Class,
+                    COUNT(*)                        AS Subjects,
+                    CAST(ROUND(AVG(CAST(ev.Score AS decimal(10,2))), 1)
+                         AS decimal(10,1))          AS ExamScore,
+                    CAST(ROUND(AVG(CAST(
+                        CASE
+                            WHEN ev.AttendanceScore > 10 THEN 10
+                            WHEN ev.AttendanceScore < 0  THEN 0
+                            ELSE ev.AttendanceScore
+                        END AS decimal(10,2))), 1)
+                         AS decimal(10,1))          AS AttScore,
+                    CAST(ROUND(AVG(CAST(
+                        (ev.Score * 0.7) +
+                        ((CASE
+                            WHEN ev.AttendanceScore > 10 THEN 10
+                            WHEN ev.AttendanceScore < 0  THEN 0
+                            ELSE ev.AttendanceScore
+                        END * 10) * 0.3)
+                    AS decimal(10,2))), 1)
+                         AS decimal(10,1))          AS FinalScore,
+                    CASE
+                        WHEN AVG(CAST(
+                            (ev.Score * 0.7) +
+                            ((CASE
+                                WHEN ev.AttendanceScore > 10 THEN 10
+                                WHEN ev.AttendanceScore < 0  THEN 0
+                                ELSE ev.AttendanceScore
+                            END * 10) * 0.3)
+                        AS decimal(10,2))) >= 50
+                        THEN 'PASSED' ELSE 'FAILED'
+                    END                             AS Result,
+                    CONVERT(VARCHAR(10), MAX(ev.EvaluationDate), 103) AS [Date]
                 FROM  Evaluations ev
-                INNER JOIN Enrollments e   ON ev.EnrollmentID = e.EnrollmentID
-                INNER JOIN Students    s   ON e.StudentID     = s.StudentID
-                INNER JOIN Subjects    sub ON e.SubjectID     = sub.SubjectID
-                ORDER BY ev.EvaluationDate DESC");
+                INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
+                INNER JOIN Students    s ON e.StudentID     = s.StudentID
+                GROUP BY s.StudentID, s.FullName, e.Term
+                ORDER BY MAX(ev.EvaluationDate) DESC");
 
             var dgv = FindByName("dgvRecent") as DataGridView;
             if (dgv == null) return;
@@ -373,12 +438,35 @@ namespace SchoolManagementSystem.Forms
             dgv.AutoGenerateColumns = true;
             dgv.DataSource = dt;
 
+            // Column headers
+            if (dgv.Columns.Contains("Student")) dgv.Columns["Student"].HeaderText = "Student";
+            if (dgv.Columns.Contains("Term")) dgv.Columns["Term"].HeaderText = "Term";
+            if (dgv.Columns.Contains("Class")) dgv.Columns["Class"].HeaderText = "Class";
+            if (dgv.Columns.Contains("Subjects")) dgv.Columns["Subjects"].HeaderText = "Subjects";
+            if (dgv.Columns.Contains("ExamScore")) dgv.Columns["ExamScore"].HeaderText = "Avg Exam";
+            if (dgv.Columns.Contains("AttScore")) dgv.Columns["AttScore"].HeaderText = "Att (/10)";
+            if (dgv.Columns.Contains("FinalScore")) dgv.Columns["FinalScore"].HeaderText = "Final (%)";
+            if (dgv.Columns.Contains("Result")) dgv.Columns["Result"].HeaderText = "Result";
+            if (dgv.Columns.Contains("Date")) dgv.Columns["Date"].HeaderText = "Date";
+
+            // Column widths
+            dgv.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            void FW(string n, float w)
+            {
+                if (dgv.Columns.Contains(n)) dgv.Columns[n].FillWeight = w;
+            }
+            FW("Student", 180); FW("Term", 100); FW("Class", 80);
+            FW("Subjects", 60); FW("ExamScore", 80); FW("AttScore", 75);
+            FW("FinalScore", 80); FW("Result", 80); FW("Date", 85);
+
+            // Center numeric / result columns
+            foreach (string col in new[] { "Subjects", "ExamScore", "AttScore", "FinalScore", "Result" })
+                if (dgv.Columns.Contains(col))
+                    dgv.Columns[col].DefaultCellStyle.Alignment =
+                        DataGridViewContentAlignment.MiddleCenter;
+
             dgv.CellFormatting -= DgvRecent_CellFormatting;
             dgv.CellFormatting += DgvRecent_CellFormatting;
-
-            // Format Final column header
-            if (dgv.Columns.Contains("Final"))
-                dgv.Columns["Final"].HeaderText = "Final (%)";
         }
 
         private void DgvRecent_CellFormatting(object sender,
@@ -389,18 +477,33 @@ namespace SchoolManagementSystem.Forms
 
             string col = dgv.Columns[e.ColumnIndex].Name;
 
-            if (col == "Final")
+            // Final Score: format as % with pass/fail colour
+            if (col == "FinalScore")
             {
                 if (e.Value != null && e.Value != DBNull.Value)
                 {
                     decimal val = Convert.ToDecimal(e.Value);
-                    e.Value = $"{val}%";
+                    e.Value = $"{val:0.#}%";
                     e.FormattingApplied = true;
                     e.CellStyle.ForeColor = val >= 50 ? Color.DarkGreen : Color.DarkRed;
                     e.CellStyle.Font = new Font(dgv.Font, FontStyle.Bold);
                 }
+                return;
             }
 
+            // Exam / Attendance Score: plain number
+            if (col == "ExamScore" || col == "AttScore")
+            {
+                if (e.Value != null && e.Value != DBNull.Value)
+                {
+                    decimal val = Convert.ToDecimal(e.Value);
+                    e.Value = $"{val:0.#}";
+                    e.FormattingApplied = true;
+                }
+                return;
+            }
+
+            // Result badge: green / red background
             if (col == "Result")
             {
                 string val = e.Value?.ToString();
@@ -415,6 +518,7 @@ namespace SchoolManagementSystem.Forms
                     e.CellStyle.ForeColor = Color.DarkRed;
                     e.CellStyle.BackColor = Color.FromArgb(255, 220, 220);
                 }
+                return;
             }
         }
 
@@ -443,7 +547,7 @@ namespace SchoolManagementSystem.Forms
         }
 
         // ════════════════════════════════════════════════════════════════════
-        // UI BUILDER HELPERS
+        // UI BUILDER HELPERS (unchanged)
         // ════════════════════════════════════════════════════════════════════
         private void AddStatCard(string title, string value, Color color,
                                  int x, int y, string valName)
@@ -485,7 +589,6 @@ namespace SchoolManagementSystem.Forms
         {
             var pnl = new Panel
             {
-                // x/y/w/h ignored when Dock=Fill — kept for signature compat
                 BackColor = Color.White
             };
             RoundCorners(pnl, 8);
@@ -500,7 +603,7 @@ namespace SchoolManagementSystem.Forms
             {
                 Text = title,
                 Location = new Point(10, 6),
-                Size = new Size(600, 20),        // wide enough, strip clips it
+                Size = new Size(600, 20),
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.White
             });
@@ -516,9 +619,6 @@ namespace SchoolManagementSystem.Forms
                 pnl.Controls.Add(content);
             }
 
-            // Add Dock=Fill content first, then the top-docked controls.
-            // Otherwise the fill area can sit underneath the header strip and clip
-            // the first list row / text at the top of the panel.
             var topGap = new Panel { Dock = DockStyle.Top, Height = 4, BackColor = Color.White };
             pnl.Controls.Add(topGap);
             pnl.Controls.Add(strip);
@@ -563,7 +663,6 @@ namespace SchoolManagementSystem.Forms
             parent.Controls.Add(bg);
         }
 
-        // ── Round corners ──────────────────────────────────────────────────
         private void RoundCorners(Panel pnl, int radius)
         {
             pnl.Paint += (s, e) =>
@@ -586,7 +685,6 @@ namespace SchoolManagementSystem.Forms
             };
         }
 
-        // ── Label factory ──────────────────────────────────────────────────
         private Label MakeLabel(string text, Point loc, Size size,
                                 Font font, Color color)
         {
@@ -600,14 +698,12 @@ namespace SchoolManagementSystem.Forms
             };
         }
 
-        // ── Set stat card value ────────────────────────────────────────────
         private void SetLabel(string name, string value)
         {
             var ctrl = FindByName(name);
             if (ctrl is Label lbl) lbl.Text = value;
         }
 
-        // ── Recursive control finder ───────────────────────────────────────
         private Control FindByName(string name)
             => FindIn(this.Controls, name);
 
@@ -623,5 +719,3 @@ namespace SchoolManagementSystem.Forms
         }
     }
 }
-    
-

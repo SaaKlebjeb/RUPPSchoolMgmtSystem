@@ -129,7 +129,7 @@
             this.btnEnroll.TabIndex = 5;
             this.btnEnroll.Text = "Enroll";
             this.btnEnroll.UseVisualStyleBackColor = false;
-            this.btnEnroll.Click += new System.EventHandler(this.btnEnroll_Click);
+//            this.btnEnroll.Click += new System.EventHandler(this.btnEnroll_Click);
             // 
             // cmbTerm
             // 
