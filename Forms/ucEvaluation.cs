@@ -200,7 +200,7 @@ ORDER BY s.FullName, e.Term";
                 dgvEvaluations.Columns["EvaluationDate"].HeaderText = "Evaluated On";
                 dgvEvaluations.Columns["Remark"].HeaderText = "Remark";
 
-                dgvEvaluations.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
+                dgvEvaluations.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
                 dgvEvaluations.Columns["StudentName"].MinimumWidth = 140;
                 dgvEvaluations.Columns["Class"].MinimumWidth = 90;
                 dgvEvaluations.Columns["Term"].MinimumWidth = 95;

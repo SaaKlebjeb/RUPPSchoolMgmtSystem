@@ -97,9 +97,6 @@
     <Compile Include="Forms\ucEnrollment.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="Forms\ucEnrollment.Designer.cs">
-      <DependentUpon>ucEnrollment.cs</DependentUpon>
-    </Compile>
     <Compile Include="Forms\ucEvaluation.cs">
       <SubType>UserControl</SubType>
     </Compile>

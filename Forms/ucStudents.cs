@@ -14,7 +14,7 @@ namespace SchoolManagementSystem.UserControls
         private int currentStudentId = 0;
         public string UserRole { get; set; } = "";
         private static readonly string[] _years =
-    { "2024-2025", "2025-2026", "2026-2027", "2027-2028" };
+    { "Y1 2024-2025", "Y2 2025-2026", "Y3 2026-2027", "Y4 2027-2028" };
 
 
         private static readonly Color EnrollBtnBack = Color.FromArgb(34, 139, 34);  // Forest Green
@@ -139,24 +139,36 @@ namespace SchoolManagementSystem.UserControls
 
                 DataTable dt = DbHelper.ExecuteQuery(query);
 
+                dgvStudents.DataSource = null;
                 dgvStudents.Columns.Clear();
-                dgvStudents.AutoGenerateColumns = true;
+                dgvStudents.AutoGenerateColumns = false;
                 dgvStudents.DataSource = dt;
 
-                // Headers
-                dgvStudents.Columns["StudentID"].HeaderText = "ID";
-                dgvStudents.Columns["FullName"].HeaderText = "Full Name";
-                dgvStudents.Columns["Gender"].HeaderText = "Gender";
-                dgvStudents.Columns["Class"].HeaderText = "Class";
-                dgvStudents.Columns["AcademicYear"].HeaderText = "Acad. Year";
-                dgvStudents.Columns["DateOfBirth"].HeaderText = "Date of Birth";
-                dgvStudents.Columns["ContactInfo"].HeaderText = "Contact Info";
-                dgvStudents.Columns["Address"].HeaderText = "Address";
-                dgvStudents.Columns["Status"].HeaderText = "Status";
+                 if (dgvStudents.Columns.Contains("StudentID"))
+                    dgvStudents.Columns["StudentID"].Visible = false;
 
-                // Widths
+                // Visible columns
+                dgvStudents.Columns.Add("FullName", "Full Name");
+                dgvStudents.Columns.Add("Gender", "Gender");
+                dgvStudents.Columns.Add("Class", "Class");
+                dgvStudents.Columns.Add("AcademicYear", "Acad. Year");
+                dgvStudents.Columns.Add("DateOfBirth", "Date of Birth");
+                dgvStudents.Columns.Add("ContactInfo", "Contact Info");
+                dgvStudents.Columns.Add("Address", "Address");
+                dgvStudents.Columns.Add("Status", "Status");
+
+                dgvStudents.Columns["FullName"].DataPropertyName = "FullName";
+                dgvStudents.Columns["Gender"].DataPropertyName = "Gender";
+                dgvStudents.Columns["Class"].DataPropertyName = "Class";
+                dgvStudents.Columns["AcademicYear"].DataPropertyName = "AcademicYear";
+                dgvStudents.Columns["DateOfBirth"].DataPropertyName = "DateOfBirth";
+                dgvStudents.Columns["ContactInfo"].DataPropertyName = "ContactInfo";
+                dgvStudents.Columns["Address"].DataPropertyName = "Address";
+                dgvStudents.Columns["Status"].DataPropertyName = "Status";
+
+                dgvStudents.Columns["DateOfBirth"].DefaultCellStyle.Format = "dd/MM/yyyy";
+
                 dgvStudents.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-                dgvStudents.Columns["StudentID"].FillWeight = 60; dgvStudents.Columns["StudentID"].MinimumWidth = 50;
                 dgvStudents.Columns["FullName"].FillWeight = 170; dgvStudents.Columns["FullName"].MinimumWidth = 150;
                 dgvStudents.Columns["Gender"].FillWeight = 65; dgvStudents.Columns["Gender"].MinimumWidth = 60;
                 dgvStudents.Columns["Class"].FillWeight = 90; dgvStudents.Columns["Class"].MinimumWidth = 80;
@@ -197,7 +209,7 @@ namespace SchoolManagementSystem.UserControls
                 MessageBox.Show("Error loading students: " + ex.Message,
                                 "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-        
+
         }
 
         // ────────────────────────────────────────────────────────────────────
@@ -238,6 +250,8 @@ namespace SchoolManagementSystem.UserControls
         {
             if (dgvStudents.SelectedRows.Count == 0) return;
             var row = dgvStudents.SelectedRows[0];
+
+            // FIX: Read StudentID from the hidden column (now exists)
             var rawId = row.Cells["StudentID"].Value;
             if (rawId == null || rawId == DBNull.Value) return;
 

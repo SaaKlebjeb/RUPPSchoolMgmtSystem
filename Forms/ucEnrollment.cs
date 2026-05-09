@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -16,8 +17,8 @@ namespace SchoolManagementSystem.Forms
         private bool _loading = false;
         private int _currentStudentId = -1;
         private int _currentStudentMaxYear = 0;
+        private int _studentRegisteredYear = 1;   // ← NEW: Starting year from Students.AcademicYear
 
-        // Controls
         private ComboBox cmbStudents, cmbTerm, cmbClass, cmbDepartment;
         private CheckedListBox clbSubjects;
         private Button btnEnrollSelected, btnSelAll, btnClrAll;
@@ -27,13 +28,9 @@ namespace SchoolManagementSystem.Forms
 
         public ucEnrollment()
         {
-            InitializeComponent();   // Keep for Designer compatibility
             this.Load += ucEnrollment_Load;
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // LOAD — Build everything in code
-        // ════════════════════════════════════════════════════════════════════
         private void ucEnrollment_Load(object sender, EventArgs e)
         {
             this.BackColor = Color.FromArgb(245, 247, 250);
@@ -46,14 +43,10 @@ namespace SchoolManagementSystem.Forms
             ApplyRoleSecurity();
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // BUILD UI — Clean TableLayoutPanel, no scattered controls
-        // ════════════════════════════════════════════════════════════════════
         private void BuildUILayout()
         {
             this.Controls.Clear();
 
-            // ── Root: 2 columns (left input 260px, right grid fill), 2 rows (top bar, main) ──
             var root = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -68,16 +61,13 @@ namespace SchoolManagementSystem.Forms
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
             this.Controls.Add(root);
 
-            // ═════════════════════════════════════════════════════════════
-            // ROW 0: Title Bar (spans both columns)
-            // ═════════════════════════════════════════════════════════════
+            // Title Bar
             var pnlTitle = new Panel
             {
                 Dock = DockStyle.Fill,
                 BackColor = Color.FromArgb(30, 60, 120),
                 Margin = new Padding(0, 0, 0, 10)
             };
-
             var lblTitle = new Label
             {
                 Text = "🎓  Student Enrollment Management",
@@ -90,9 +80,7 @@ namespace SchoolManagementSystem.Forms
             root.SetColumnSpan(pnlTitle, 2);
             root.Controls.Add(pnlTitle, 0, 0);
 
-            // ═════════════════════════════════════════════════════════════
-            // ROW 1, COL 0: Left Input Panel
-            // ═════════════════════════════════════════════════════════════
+            // Left Input Panel
             var pnlLeft = new Panel
             {
                 Dock = DockStyle.Fill,
@@ -120,7 +108,7 @@ namespace SchoolManagementSystem.Forms
                 };
             }
 
-            // ── Student ──
+            // Student
             pnlLeft.Controls.Add(MakeLbl("Student :", y));
             cmbStudents = new ComboBox
             {
@@ -134,8 +122,8 @@ namespace SchoolManagementSystem.Forms
             pnlLeft.Controls.Add(cmbStudents);
             y += 36;
 
-            // ── Term ──
-            pnlLeft.Controls.Add(MakeLbl("Term :", y));
+            // Term
+            pnlLeft.Controls.Add(MakeLbl("Acad.Year :", y));
             cmbTerm = new ComboBox
             {
                 Location = new Point(CTRL_X, y),
@@ -148,7 +136,7 @@ namespace SchoolManagementSystem.Forms
             pnlLeft.Controls.Add(cmbTerm);
             y += 36;
 
-            // ── Class ──
+            // Class
             pnlLeft.Controls.Add(MakeLbl("Class :", y));
             cmbClass = new ComboBox
             {
@@ -158,7 +146,6 @@ namespace SchoolManagementSystem.Forms
                 Font = new Font("Segoe UI", 9f),
                 BackColor = Color.White
             };
-            // Class suggestions
             cmbClass.Items.AddRange(new object[]
             {
                 "Grade 7A","Grade 7B","Grade 8A","Grade 8B",
@@ -168,7 +155,7 @@ namespace SchoolManagementSystem.Forms
             pnlLeft.Controls.Add(cmbClass);
             y += 36;
 
-            // ── Separator ──
+            // Separator
             var sep = new Panel
             {
                 Location = new Point(4, y),
@@ -178,7 +165,7 @@ namespace SchoolManagementSystem.Forms
             pnlLeft.Controls.Add(sep);
             y += 12;
 
-            // ── Department ──
+            // Department
             pnlLeft.Controls.Add(MakeLbl("Department :", y));
             cmbDepartment = new ComboBox
             {
@@ -192,7 +179,7 @@ namespace SchoolManagementSystem.Forms
             pnlLeft.Controls.Add(cmbDepartment);
             y += 34;
 
-            // ── Action buttons row ──
+            // Action buttons row
             var pnlActions = new Panel
             {
                 Location = new Point(CTRL_X, y),
@@ -243,7 +230,7 @@ namespace SchoolManagementSystem.Forms
             pnlLeft.Controls.Add(pnlActions);
             y += 34;
 
-            // ── Hint label ──
+            // Hint label
             lblSubjectHint = new Label
             {
                 Text = "← Select a department to see subjects",
@@ -255,7 +242,7 @@ namespace SchoolManagementSystem.Forms
             pnlLeft.Controls.Add(lblSubjectHint);
             y += 22;
 
-            // ── CheckedListBox ──
+            // CheckedListBox
             clbSubjects = new CheckedListBox
             {
                 Location = new Point(CTRL_X, y),
@@ -266,10 +253,12 @@ namespace SchoolManagementSystem.Forms
                 CheckOnClick = true,
                 Visible = false
             };
+            // CHANGE: Wire ItemCheck once here instead of inside RefreshSubjectChecklist
+            clbSubjects.ItemCheck += ClbSubjects_ItemCheck;
             pnlLeft.Controls.Add(clbSubjects);
             y += 126;
 
-            // ── Enroll Button ──
+            // Enroll Button
             btnEnrollSelected = new Button
             {
                 Text = "🎓 Enroll Selected",
@@ -288,9 +277,7 @@ namespace SchoolManagementSystem.Forms
 
             root.Controls.Add(pnlLeft, 0, 1);
 
-            // ═════════════════════════════════════════════════════════════
-            // ROW 1, COL 1: Right Panel (Grid + Bottom buttons)
-            // ═════════════════════════════════════════════════════════════
+            // Right Panel
             var pnlRight = new Panel
             {
                 Dock = DockStyle.Fill,
@@ -298,7 +285,6 @@ namespace SchoolManagementSystem.Forms
                 Margin = new Padding(0, 4, 0, 0)
             };
 
-            // ── Grid ──
             dgvEnrollments = new DataGridView
             {
                 Dock = DockStyle.Fill,
@@ -331,7 +317,7 @@ namespace SchoolManagementSystem.Forms
 
             dgvEnrollments.DataError += (s, ev) => ev.ThrowException = false;
 
-            // ── Bottom button panel ──
+            // Bottom button panel
             var pnlBottom = new Panel
             {
                 Dock = DockStyle.Bottom,
@@ -392,6 +378,16 @@ namespace SchoolManagementSystem.Forms
             pnlRight.Controls.Add(pnlBottom);
 
             root.Controls.Add(pnlRight, 1, 1);
+        }
+
+        // CHANGE: Extracted ItemCheck handler so it is only wired once
+        private void ClbSubjects_ItemCheck(object sender, ItemCheckEventArgs e)
+        {
+            if (e.Index >= 0 && e.Index < clbSubjects.Items.Count &&
+                clbSubjects.Items[e.Index] is SubjectCheckItem it && it.AlreadyEnrolled)
+            {
+                e.NewValue = CheckState.Indeterminate;
+            }
         }
 
         // ════════════════════════════════════════════════════════════════════
@@ -465,15 +461,15 @@ namespace SchoolManagementSystem.Forms
             try
             {
                 string baseQ = @"
-                    SELECT e.EnrollmentID, s.FullName AS StudentName,
-                           d.DepartmentName AS Department, sub.SubjectName AS SubjectName,
-                           e.Class, e.EnrollmentDate, e.Term
-                    FROM Enrollments e
-                    INNER JOIN Students s ON e.StudentID = s.StudentID
-                    INNER JOIN Subjects sub ON e.SubjectID = sub.SubjectID
-                    LEFT JOIN Departments d ON sub.DepartmentID = d.DepartmentID
-                    {WHERE}
-                    ORDER BY s.FullName, d.DepartmentName, sub.SubjectName";
+            SELECT e.EnrollmentID, s.FullName AS StudentName,
+                   d.DepartmentName AS Department, sub.SubjectName AS SubjectName,
+                   e.Class, e.EnrollmentDate, e.Term
+            FROM Enrollments e
+            INNER JOIN Students s ON e.StudentID = s.StudentID
+            INNER JOIN Subjects sub ON e.SubjectID = sub.SubjectID
+            LEFT JOIN Departments d ON sub.DepartmentID = d.DepartmentID
+            {WHERE}
+            ORDER BY s.FullName, d.DepartmentName, sub.SubjectName";
 
                 DataTable dt;
                 if (filterStudentId > 0)
@@ -485,23 +481,25 @@ namespace SchoolManagementSystem.Forms
 
                 dgvEnrollments.DataSource = null;
                 dgvEnrollments.Columns.Clear();
-                dgvEnrollments.AutoGenerateColumns = true;
+                dgvEnrollments.AutoGenerateColumns = false;
                 dgvEnrollments.DataSource = dt;
 
                 if (dgvEnrollments.Columns.Contains("EnrollmentID"))
                     dgvEnrollments.Columns["EnrollmentID"].Visible = false;
 
-                void Header(string col, string txt)
-                {
-                    if (dgvEnrollments.Columns.Contains(col))
-                        dgvEnrollments.Columns[col].HeaderText = txt;
-                }
-                Header("StudentName", "Student");
-                Header("Department", "Department");
-                Header("SubjectName", "Subject");
-                Header("Class", "Class");
-                Header("EnrollmentDate", "Enrolled On");
-                Header("Term", "Term");
+                dgvEnrollments.Columns.Add("StudentName", "Student");
+                dgvEnrollments.Columns.Add("Department", "Department");
+                dgvEnrollments.Columns.Add("SubjectName", "Subject");
+                dgvEnrollments.Columns.Add("Class", "Class");
+                dgvEnrollments.Columns.Add("EnrollmentDate", "Enrolled On");
+                dgvEnrollments.Columns.Add("Term", "Term");
+
+                dgvEnrollments.Columns["StudentName"].DataPropertyName = "StudentName";
+                dgvEnrollments.Columns["Department"].DataPropertyName = "Department";
+                dgvEnrollments.Columns["SubjectName"].DataPropertyName = "SubjectName";
+                dgvEnrollments.Columns["Class"].DataPropertyName = "Class";
+                dgvEnrollments.Columns["EnrollmentDate"].DataPropertyName = "EnrollmentDate";
+                dgvEnrollments.Columns["Term"].DataPropertyName = "Term";
 
                 if (dgvEnrollments.Columns.Contains("EnrollmentDate"))
                     dgvEnrollments.Columns["EnrollmentDate"].DefaultCellStyle.Format = "dd/MM/yyyy";
@@ -521,14 +519,14 @@ namespace SchoolManagementSystem.Forms
                 SetFill("Term", 90, 80);
 
                 var headerColors = new Dictionary<string, Color>
-                {
-                    { "StudentName", Color.FromArgb(41, 128, 185) },
-                    { "Department", Color.FromArgb(22, 160, 133) },
-                    { "SubjectName", Color.FromArgb(39, 174, 96) },
-                    { "Class", Color.FromArgb(142, 68, 173) },
-                    { "EnrollmentDate", Color.FromArgb(211, 84, 0) },
-                    { "Term", Color.FromArgb(52, 73, 94) }
-                };
+        {
+            { "StudentName", Color.FromArgb(41, 128, 185) },
+            { "Department", Color.FromArgb(22, 160, 133) },
+            { "SubjectName", Color.FromArgb(39, 174, 96) },
+            { "Class", Color.FromArgb(142, 68, 173) },
+            { "EnrollmentDate", Color.FromArgb(211, 84, 0) },
+            { "Term", Color.FromArgb(52, 73, 94) }
+        };
 
                 foreach (DataGridViewColumn col in dgvEnrollments.Columns)
                 {
@@ -554,6 +552,20 @@ namespace SchoolManagementSystem.Forms
             RefreshSubjectChecklist();
         }
 
+        private int GetComboIntValue(ComboBox cmb, string valueMember)
+        {
+            if (cmb.SelectedItem == null) return 0;
+            if (cmb.SelectedItem is DataRowView drv)
+            {
+                object val = drv[valueMember];
+                if (val == null || val == DBNull.Value) return 0;
+                return Convert.ToInt32(val);
+            }
+            try { return Convert.ToInt32(cmb.SelectedValue); }
+            catch { return 0; }
+        }
+
+        // CHANGE: Now filters by AcademicYear so only subjects for the selected term appear
         private void RefreshSubjectChecklist()
         {
             clbSubjects.Items.Clear();
@@ -567,22 +579,34 @@ namespace SchoolManagementSystem.Forms
                 return;
             }
 
-            int deptId = Convert.ToInt32(cmbDepartment.SelectedValue);
+            int deptId = GetComboIntValue(cmbDepartment, "DepartmentID");
             bool hasStudent = cmbStudents.SelectedIndex > 0
                 && cmbStudents.SelectedValue != null
                 && cmbStudents.SelectedValue != DBNull.Value;
+
             string term = cmbTerm.SelectedItem?.ToString() ?? "";
+
+            if (string.IsNullOrEmpty(term))
+            {
+                lblSubjectHint.Text = "← Select a term to see subjects";
+                return;
+            }
 
             try
             {
                 DataTable dtAll = DbHelper.ExecuteQuery(
                     @"SELECT SubjectID, SubjectName FROM Subjects
-                      WHERE DepartmentID = @DeptID ORDER BY SubjectName",
-                    new[] { new SqlParameter("@DeptID", deptId) });
+                      WHERE DepartmentID = @DeptID 
+                        AND AcademicYear = @Year
+                      ORDER BY SubjectName",
+                    new[] {
+                        new SqlParameter("@DeptID", deptId),
+                        new SqlParameter("@Year", term)
+                    });
 
                 if (dtAll.Rows.Count == 0)
                 {
-                    lblSubjectHint.Text = "No subjects found in this department.";
+                    lblSubjectHint.Text = "No subjects found for this department and academic year.";
                     return;
                 }
 
@@ -615,12 +639,6 @@ namespace SchoolManagementSystem.Forms
                     clbSubjects.Items.Add(item, already ? CheckState.Indeterminate : CheckState.Unchecked);
                     if (!already) availableCount++;
                 }
-
-                clbSubjects.ItemCheck += (s, ev) =>
-                {
-                    if (clbSubjects.Items[ev.Index] is SubjectCheckItem it && it.AlreadyEnrolled)
-                        ev.NewValue = CheckState.Indeterminate;
-                };
 
                 lblSubjectHint.Visible = false;
                 clbSubjects.Visible = true;
@@ -659,16 +677,30 @@ namespace SchoolManagementSystem.Forms
             // Year progression check
             string term = cmbTerm.SelectedItem.ToString();
             int selectedYear = ExtractYearNumber(term);
-            int allowedYear = _currentStudentMaxYear == 0 ? 1 : _currentStudentMaxYear + 1;
 
-            if (selectedYear > allowedYear)
+            if (_currentStudentMaxYear == 0)
             {
-                string msg = _currentStudentMaxYear == 0
-                    ? "New students can only enroll in Year 1."
-                    : $"Must enroll in Year {allowedYear} before Year {selectedYear}.";
-                MessageBox.Show(msg, "Invalid Year", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                // NEW: New student must match their registered academic year exactly
+                if (selectedYear != _studentRegisteredYear)
+                {
+                    string msg = _studentRegisteredYear == 1
+                        ? "New students can only enroll in Year 1."
+                        : $"As a transfer student, you must enroll in Year {_studentRegisteredYear} based on your registered academic year.";
+                    MessageBox.Show(msg, "Invalid Year", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
             }
+            else
+            {
+                int allowedYear = _currentStudentMaxYear + 1;
+                if (selectedYear > allowedYear)
+                {
+                    string msg = $"Must enroll in Year {allowedYear} before Year {selectedYear}.";
+                    MessageBox.Show(msg, "Invalid Year", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+
 
             var toEnroll = new List<SubjectCheckItem>();
             for (int i = 0; i < clbSubjects.Items.Count; i++)
@@ -706,6 +738,19 @@ namespace SchoolManagementSystem.Forms
 
                         foreach (var item in toEnroll)
                         {
+                            // CHANGE: Defensive duplicate check inside transaction
+                            using (var checkCmd = new SqlCommand(
+                                @"SELECT COUNT(*) FROM Enrollments 
+                                  WHERE StudentID = @SID AND SubjectID = @SubID AND Term = @Term",
+                                conn, tran))
+                            {
+                                checkCmd.Parameters.AddWithValue("@SID", studentId);
+                                checkCmd.Parameters.AddWithValue("@SubID", item.SubjectId);
+                                checkCmd.Parameters.AddWithValue("@Term", term);
+                                int exists = (int)checkCmd.ExecuteScalar();
+                                if (exists > 0) continue; // Skip redundant
+                            }
+
                             using (var cmd = new SqlCommand(sql, conn, tran))
                             {
                                 cmd.Parameters.AddWithValue("@StudentID", studentId);
@@ -723,6 +768,7 @@ namespace SchoolManagementSystem.Forms
 
                 LoadEnrollmentsGrid(studentId);
                 RefreshSubjectChecklist();
+                cmbDepartment.SelectedIndex = 0;
                 MessageBox.Show($"✅ {studentName} enrolled successfully!", "Success",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -749,7 +795,21 @@ namespace SchoolManagementSystem.Forms
                 int studentId = Convert.ToInt32(cmbStudents.SelectedValue);
                 _currentStudentId = studentId;
                 _currentStudentMaxYear = GetMaxEnrolledYear(studentId);
-                int nextYear = _currentStudentMaxYear == 0 ? 1 : _currentStudentMaxYear + 1;
+
+                // NEW: Read student's registered academic year from Students table
+                try
+                {
+                    object acadYearObj = DbHelper.ExecuteScalar(
+                        "SELECT AcademicYear FROM Students WHERE StudentID = @id",
+                        new[] { new SqlParameter("@id", studentId) });
+                    _studentRegisteredYear = ExtractYearNumber(acadYearObj?.ToString() ?? "");
+                    if (_studentRegisteredYear == 0) _studentRegisteredYear = 1;
+                }
+                catch { _studentRegisteredYear = 1; }
+
+                int nextYear = _currentStudentMaxYear == 0
+                    ? _studentRegisteredYear      // ← NEW: use registered year instead of hard-coded 1
+                    : _currentStudentMaxYear + 1;
 
                 _loading = true;
                 SetTermByYear(nextYear);
@@ -770,6 +830,7 @@ namespace SchoolManagementSystem.Forms
             {
                 _currentStudentId = -1;
                 _currentStudentMaxYear = 0;
+                _studentRegisteredYear = 1;   // ← NEW: reset
                 cmbClass.Text = "";
                 LoadEnrollmentsGrid();
             }
@@ -784,18 +845,34 @@ namespace SchoolManagementSystem.Forms
             if (_currentStudentId > 0 && cmbTerm.SelectedItem != null)
             {
                 int selectedYear = ExtractYearNumber(cmbTerm.SelectedItem.ToString());
-                int allowedYear = _currentStudentMaxYear == 0 ? 1 : _currentStudentMaxYear + 1;
 
-                if (selectedYear > allowedYear)
+                if (_currentStudentMaxYear == 0)
                 {
-                    string msg = _currentStudentMaxYear == 0
-                        ? "New students can only enroll in Year 1."
-                        : $"Must enroll in Year {allowedYear} first.";
-                    MessageBox.Show(msg, "Year Skip", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    // NEW: New student must enroll in their registered academic year exactly
+                    if (selectedYear != _studentRegisteredYear)
+                    {
+                        string msg = _studentRegisteredYear == 1
+                            ? "New students can only enroll in Year 1."
+                            : $"As a transfer student, you must enroll in Year {_studentRegisteredYear} based on your registered academic year.";
+                        MessageBox.Show(msg, "Invalid Year", MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
-                    _loading = true;
-                    SetTermByYear(allowedYear);
-                    _loading = false;
+                        _loading = true;
+                        SetTermByYear(_studentRegisteredYear);
+                        _loading = false;
+                    }
+                }
+                else
+                {
+                    int allowedYear = _currentStudentMaxYear + 1;
+                    if (selectedYear > allowedYear)
+                    {
+                        string msg = $"Must enroll in Year {allowedYear} first.";
+                        MessageBox.Show(msg, "Year Skip", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+                        _loading = true;
+                        SetTermByYear(allowedYear);
+                        _loading = false;
+                    }
                 }
             }
 
@@ -830,8 +907,6 @@ namespace SchoolManagementSystem.Forms
                             { cmd.Parameters.AddWithValue("@ID", id); cmd.ExecuteNonQuery(); }
                         }
                         Exec("DELETE FROM Evaluations WHERE EnrollmentID=@ID", enrollmentId);
-                        Exec("DELETE FROM Attendance WHERE EnrollmentID=@ID", enrollmentId);
-                        Exec("DELETE FROM Assignments WHERE EnrollmentID=@ID", enrollmentId);
                         Exec("DELETE FROM Enrollments WHERE EnrollmentID=@ID", enrollmentId);
                         tran.Commit();
                     }
@@ -856,6 +931,7 @@ namespace SchoolManagementSystem.Forms
             _loading = true;
             _currentStudentId = -1;
             _currentStudentMaxYear = 0;
+            _studentRegisteredYear = 1;   // ← NEW: reset
             LoadStudentsCombo();
             LoadDepartmentCombo();
             cmbClass.Text = "";
@@ -955,9 +1031,6 @@ namespace SchoolManagementSystem.Forms
             };
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // PRE-SELECT STUDENT
-        // ════════════════════════════════════════════════════════════════════
         public void PreSelectStudent(int studentId)
         {
             try
@@ -985,9 +1058,6 @@ namespace SchoolManagementSystem.Forms
             }
         }
 
-        // ════════════════════════════════════════════════════════════════════
-        // ITEM CLASS
-        // ════════════════════════════════════════════════════════════════════
         private class SubjectCheckItem
         {
             public int SubjectId { get; set; }

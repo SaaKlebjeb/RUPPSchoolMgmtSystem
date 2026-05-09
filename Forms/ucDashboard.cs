@@ -439,7 +439,7 @@ namespace SchoolManagementSystem.Forms
             dgv.DataSource = dt;
 
             // Column headers
-            if (dgv.Columns.Contains("Student")) dgv.Columns["Student"].HeaderText = "Student";
+            if (dgv.Columns.Contains("Student")) dgv.Columns["Student"].HeaderText = "Student Name";
             if (dgv.Columns.Contains("Term")) dgv.Columns["Term"].HeaderText = "Term";
             if (dgv.Columns.Contains("Class")) dgv.Columns["Class"].HeaderText = "Class";
             if (dgv.Columns.Contains("Subjects")) dgv.Columns["Subjects"].HeaderText = "Subjects";
@@ -455,7 +455,7 @@ namespace SchoolManagementSystem.Forms
             {
                 if (dgv.Columns.Contains(n)) dgv.Columns[n].FillWeight = w;
             }
-            FW("Student", 180); FW("Term", 100); FW("Class", 80);
+            FW("Student", 130); FW("Term", 100); FW("Class", 80);
             FW("Subjects", 60); FW("ExamScore", 80); FW("AttScore", 75);
             FW("FinalScore", 80); FW("Result", 80); FW("Date", 85);
 
