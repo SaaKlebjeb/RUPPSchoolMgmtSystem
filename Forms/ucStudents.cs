@@ -144,7 +144,17 @@ namespace SchoolManagementSystem.UserControls
                 dgvStudents.AutoGenerateColumns = false;
                 dgvStudents.DataSource = dt;
 
-                 if (dgvStudents.Columns.Contains("StudentID"))
+                
+
+                // FIX: Add hidden StudentID column so Enroll button can read it
+                dgvStudents.Columns.Add(new DataGridViewTextBoxColumn
+                {
+                    Name = "StudentID",
+                    DataPropertyName = "StudentID",
+                    HeaderText = "StudentID",
+                    Visible = false
+                });
+                if (dgvStudents.Columns.Contains("StudentID"))
                     dgvStudents.Columns["StudentID"].Visible = false;
 
                 // Visible columns
