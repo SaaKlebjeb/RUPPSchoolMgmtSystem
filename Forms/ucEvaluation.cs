@@ -10,7 +10,6 @@ namespace SchoolManagementSystem.Forms
 {
     public partial class ucEvaluation : UserControl
     {
-        // ?? Add with other private fields ?????????????????????????????????????
         private DataTable _evaluationData;
         public string UserRole { get; set; } = "";
 
@@ -128,15 +127,16 @@ namespace SchoolManagementSystem.Forms
                     parameters.Add(new SqlParameter("@SubjectID", filterSubjectId));
                 }
 
-                string query = $@"
-SELECT
+                string query = $@"SELECT
     MIN(ev.EvaluationID) AS EvaluationID,
     s.StudentID,
     s.FullName AS StudentName,
     MAX(ISNULL(e.Class, s.Class)) AS Class,
     e.Term,
     COUNT(*) AS SubjectCount,
-    CAST(ROUND(AVG(CAST(ev.Score AS decimal(10,2))), 2) AS decimal(10,2)) AS ExamScore,
+    CAST(ROUND(
+        ISNULL(scoreData.FreshExamScore, 0), 2
+    ) AS decimal(10,2)) AS ExamScore,
     CAST(ROUND(AVG(CAST(
         CASE
             WHEN ev.AttendanceScore > {MAX_ATTENDANCE_SCORE} THEN {MAX_ATTENDANCE_SCORE}
@@ -145,7 +145,7 @@ SELECT
         END
     AS decimal(10,2))), 2) AS decimal(10,2)) AS AttendanceScore,
     CAST(ROUND(AVG(CAST(
-        (ev.Score * {EXAM_WEIGHT}) +
+        (ISNULL(scoreData.FreshExamScore, 0) * {EXAM_WEIGHT}) +
         ((CASE
             WHEN ev.AttendanceScore > {MAX_ATTENDANCE_SCORE} THEN {MAX_ATTENDANCE_SCORE}
             WHEN ev.AttendanceScore < 0 THEN 0
@@ -153,7 +153,14 @@ SELECT
         END * 10) * {ATTENDANCE_WEIGHT})
     AS decimal(10,2))), 2) AS decimal(10,2)) AS FinalScore,
     CASE
-        WHEN SUM(CASE WHEN ev.Status = 'Completed' THEN 0 ELSE 1 END) = 0
+        WHEN CAST(ROUND(AVG(CAST(
+            (ISNULL(scoreData.FreshExamScore, 0) * {EXAM_WEIGHT}) +
+            ((CASE
+                WHEN ev.AttendanceScore > {MAX_ATTENDANCE_SCORE} THEN {MAX_ATTENDANCE_SCORE}
+                WHEN ev.AttendanceScore < 0 THEN 0
+                ELSE ev.AttendanceScore
+            END * 10) * {ATTENDANCE_WEIGHT})
+        AS decimal(10,2))), 2) AS decimal(10,2)) >= {PASS_MARK}
             THEN 'Completed'
         ELSE 'Incomplete'
     END AS Status,
@@ -162,12 +169,21 @@ SELECT
 FROM Evaluations ev
 INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
 INNER JOIN Students s ON e.StudentID = s.StudentID
+CROSS APPLY (
+    SELECT CAST(ROUND(
+        ISNULL(AVG(CAST(sc.Score AS decimal(10,2))), 0)
+    , 2) AS decimal(10,2)) AS FreshExamScore
+    FROM Scores sc
+    WHERE sc.StudentID = e.StudentID
+      AND sc.SubjectID = e.SubjectID
+      AND sc.AcademicYear = e.Term
+) scoreData
 {where}
-GROUP BY s.StudentID, s.FullName, e.Term
+GROUP BY s.StudentID, s.FullName, e.Term, scoreData.FreshExamScore
 ORDER BY s.FullName, e.Term";
 
                 DataTable dt = DbHelper.ExecuteQuery(query, parameters.ToArray());
-                _evaluationData = dt;   // ? store raw DataTable BEFORE CellFormatting touches values
+                _evaluationData = dt;
                 dt.Columns.Add("Remark", typeof(string));
 
                 foreach (DataRow row in dt.Rows)
@@ -192,26 +208,28 @@ ORDER BY s.FullName, e.Term";
                 dgvEvaluations.Columns["Class"].HeaderText = "Class";
                 dgvEvaluations.Columns["Term"].HeaderText = "Term";
                 dgvEvaluations.Columns["SubjectCount"].HeaderText = "Subjects";
-                dgvEvaluations.Columns["ExamScore"].HeaderText = "Avg Exam Score";      // plain number 0-100
+                dgvEvaluations.Columns["ExamScore"].HeaderText = "Avg Exam Score";
                 dgvEvaluations.Columns["AttendanceScore"].HeaderText = "Attendance Score (/10)";
-                dgvEvaluations.Columns["FinalScore"].HeaderText = "Final Score (%)";    // weighted % result
+                dgvEvaluations.Columns["FinalScore"].HeaderText = "Final Score (%)";
                 dgvEvaluations.Columns["Status"].HeaderText = "Status";
                 dgvEvaluations.Columns["Comments"].HeaderText = "Comments";
                 dgvEvaluations.Columns["EvaluationDate"].HeaderText = "Evaluated On";
                 dgvEvaluations.Columns["Remark"].HeaderText = "Remark";
 
                 dgvEvaluations.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-                dgvEvaluations.Columns["StudentName"].MinimumWidth = 140;
-                dgvEvaluations.Columns["Class"].MinimumWidth = 90;
-                dgvEvaluations.Columns["Term"].MinimumWidth = 95;
-                dgvEvaluations.Columns["SubjectCount"].MinimumWidth = 80;
-                dgvEvaluations.Columns["ExamScore"].MinimumWidth = 110;
-                dgvEvaluations.Columns["AttendanceScore"].MinimumWidth = 115;
-                dgvEvaluations.Columns["FinalScore"].MinimumWidth = 95;
-                dgvEvaluations.Columns["Status"].MinimumWidth = 95;
-                dgvEvaluations.Columns["Comments"].MinimumWidth = 150;
-                dgvEvaluations.Columns["EvaluationDate"].MinimumWidth = 105;
-                dgvEvaluations.Columns["Remark"].MinimumWidth = 85;
+                void FW(string n, float w, int m)
+                { dgvEvaluations.Columns[n].FillWeight = w; dgvEvaluations.Columns[n].MinimumWidth = m; }
+                FW("StudentName", 140, 140);
+                FW("Class", 90, 90);
+                FW("Term", 95, 95);
+                FW("SubjectCount", 80, 80);
+                FW("ExamScore", 110, 110);
+                FW("AttendanceScore", 115, 115);
+                FW("FinalScore", 95, 95);
+                FW("Status", 95, 95);
+                FW("Comments", 150, 150);
+                FW("EvaluationDate", 105, 105);
+                FW("Remark", 85, 85);
 
                 dgvEvaluations.Columns["SubjectCount"].DefaultCellStyle.Alignment =
                     DataGridViewContentAlignment.MiddleCenter;
@@ -304,14 +322,12 @@ ORDER BY s.FullName, e.Term";
 
                     if (col == "FinalScore")
                     {
-                        // ? FinalScore = weighted result ? keep as percentage
                         e.Value = $"{val:0.##}%";
                         e.CellStyle.ForeColor = val >= PASS_MARK ? Color.DarkGreen : Color.DarkRed;
                         e.CellStyle.Font = new Font(dgvEvaluations.Font, FontStyle.Bold);
                     }
                     else
                     {
-                        // ExamScore is 0-100; AttendanceScore is raw 0-10.
                         e.Value = $"{val:0.##}";
                         e.CellStyle.ForeColor = Color.FromArgb(40, 40, 40);
                     }
@@ -416,9 +432,6 @@ ORDER BY s.FullName, e.Term";
 
         private void ClearGridSelection()
         {
-            // ? BeginInvoke defers until AFTER the grid finishes binding/painting
-            // Calling ClearSelection() immediately after DataSource= is set is too
-            // early — WinForms re-selects row 0 after the bind completes
             BeginInvoke(new Action(() =>
             {
                 try
@@ -427,7 +440,7 @@ ORDER BY s.FullName, e.Term";
                     if (dgvEvaluations.Rows.Count > 0)
                         dgvEvaluations.CurrentCell = null;
                 }
-                catch { /* safe to ignore */ }
+                catch { }
             }));
         }
 
@@ -567,8 +580,6 @@ VALUES
                                     cmd.Parameters.AddWithValue("@EnrollmentID", item.EnrollmentId);
                                     cmd.Parameters.AddWithValue("@Score", item.ExamScore);
                                     cmd.Parameters.AddWithValue("@AttendanceScore", frm.AttendanceScore);
-                                    // ? Auto-calculate Status from FinalScore — teacher can no longer
-                                    //    accidentally leave a failed student as "Completed"
                                     decimal attendanceComponent = ConvertAttendanceToWeightedPercent(frm.AttendanceScore);
                                     decimal autoFinal = (item.ExamScore * EXAM_WEIGHT) + attendanceComponent;
                                     string autoStatus = autoFinal >= PASS_MARK ? "Completed" : "Incomplete";
@@ -663,6 +674,7 @@ ORDER BY sub.SubjectName";
 
         private void btnEdit_Click(object sender, EventArgs e)
         {
+
             if (dgvEvaluations.SelectedRows.Count == 0) return;
 
             DataGridViewRow row = dgvEvaluations.SelectedRows[0];
@@ -671,18 +683,12 @@ ORDER BY sub.SubjectName";
             string student = row.Cells["StudentName"].Value?.ToString() ?? "";
             string currentClass = row.Cells["Class"].Value?.ToString() ?? "";
 
-            // ? ROOT CAUSE FIX — read raw decimals from _evaluationData, NOT from
-            //    grid cells. Grid cells return formatted strings like "92.67%"
-            //    because CellFormatting sets e.Value = $"{val:0.##}%" which makes
-            //    Convert.ToDecimal() throw a FormatException and silently crash.
             decimal curExam = 0m;
             decimal curAttendance = 0m;
-            string curStatus = "Completed";
             string curComments = "";
 
             if (_evaluationData != null)
             {
-                // Find matching row in the raw DataTable by StudentID + Term
                 string filter = $"StudentID = {studentId} AND Term = '{term.Replace("'", "''")}'";
                 DataRow[] found = _evaluationData.Select(filter);
 
@@ -693,10 +699,12 @@ ORDER BY sub.SubjectName";
                                     ? Convert.ToDecimal(dr["ExamScore"]) : 0m;
                     curAttendance = dr["AttendanceScore"] != DBNull.Value
                                     ? ClampAttendanceScore(Convert.ToDecimal(dr["AttendanceScore"])) : 0m;
-                    curStatus = dr["Status"]?.ToString() ?? "Completed";
                     curComments = dr["Comments"]?.ToString() ?? "";
                 }
             }
+
+            // Declare freshExam here so it's accessible inside lambda AND after ShowDialog
+            decimal freshExam = 0m;
 
             using (var editFrm = new Form())
             {
@@ -718,7 +726,6 @@ ORDER BY sub.SubjectName";
                     Font = new Font("Segoe UI", 9f, FontStyle.Bold)
                 });
 
-                // ?? Student info (read-only) ???????????????????????????????????
                 AddLbl("Student :");
                 editFrm.Controls.Add(new Label
                 {
@@ -729,7 +736,6 @@ ORDER BY sub.SubjectName";
                 });
                 y += 42;
 
-                // ?? Avg Exam Score (read-only — auto from ucScore) ?????????????
                 AddLbl("Avg Exam (70%) :");
                 editFrm.Controls.Add(new Label
                 {
@@ -741,7 +747,6 @@ ORDER BY sub.SubjectName";
                 });
                 y += 42;
 
-                // ?? Attendance (editable) ??????????????????????????????????????
                 AddLbl("Attendance (0 - 10) :");
                 var nudAtt = new NumericUpDown
                 {
@@ -755,7 +760,15 @@ ORDER BY sub.SubjectName";
                 editFrm.Controls.Add(nudAtt);
                 y += 46;
 
-                // ?? Live final score preview ???????????????????????????????????
+                var lblAutoStatus = new Label
+                {
+                    Location = new Point(IX, y + 4),
+                    Size = new Size(150, 20),
+                    Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+                };
+                editFrm.Controls.Add(lblAutoStatus);
+                y += 46;
+
                 var lblFinal = new Label
                 {
                     Location = new Point(LX, y),
@@ -769,11 +782,14 @@ ORDER BY sub.SubjectName";
                     decimal attendanceComponent = ConvertAttendanceToWeightedPercent(nudAtt.Value);
                     decimal final = (curExam * EXAM_WEIGHT) + attendanceComponent;
                     bool passed = final >= PASS_MARK;
-                    // ? Show full calculation breakdown so teacher can verify the math
+
+                    lblAutoStatus.Text = passed ? "Completed" : "Incomplete";
+                    lblAutoStatus.ForeColor = passed ? Color.DarkGreen : Color.DarkRed;
+
                     lblFinal.Text =
                         $"Exam {curExam:0.##} × 70%  +  Att {nudAtt.Value:0.##} × 30%  =  " +
-                        $"Final Score: {final:0.##}%     ?     " +
-                        (passed ? "?  PASSED" : "?  FAILED") +
+                        $"Final Score: {final:0.##}%     |     " +
+                        (passed ? "PASSED" : "FAILED") +
                         $"   |   Auto Status: {(passed ? "Completed" : "Incomplete")}";
                     lblFinal.ForeColor = passed ? Color.DarkGreen : Color.DarkRed;
                 }
@@ -782,20 +798,8 @@ ORDER BY sub.SubjectName";
                 UpdatePreview();
                 y += 40;
 
-                // ?? Status ?????????????????????????????????????????????????????
                 AddLbl("Status :");
-                var cmbSt = new ComboBox
-                {
-                    Location = new Point(IX, y),
-                    Size = new Size(150, 26),
-                    DropDownStyle = ComboBoxStyle.DropDownList
-                };
-                cmbSt.Items.AddRange(new object[] { "Completed", "Incomplete" });
-                cmbSt.Text = curStatus;
-                editFrm.Controls.Add(cmbSt);
-                y += 46;
 
-                // ?? Comments ???????????????????????????????????????????????????
                 AddLbl("Comments :");
                 var txtC = new TextBox
                 {
@@ -807,10 +811,9 @@ ORDER BY sub.SubjectName";
                 editFrm.Controls.Add(txtC);
                 y += 68;
 
-                // ?? Info note ??????????????????????????????????????????????????
                 editFrm.Controls.Add(new Label
                 {
-                    Text = "?  Exam score is always refreshed from ucScore on save.",
+                    Text = "Exam score is always refreshed from ucScore on save.",
                     Location = new Point(LX, y),
                     Size = new Size(440, 18),
                     Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
@@ -818,7 +821,6 @@ ORDER BY sub.SubjectName";
                 });
                 y += 32;
 
-                // ?? Buttons ????????????????????????????????????????????????????
                 var btnUpd = new Button
                 {
                     Text = "Save",
@@ -846,55 +848,69 @@ ORDER BY sub.SubjectName";
                 editFrm.Controls.Add(btnCnc);
                 editFrm.CancelButton = btnCnc;
 
-                // ? FIX — wire Save click BEFORE ShowDialog
                 bool saved = false;
                 btnUpd.Click += (s, ev) =>
                 {
                     try
                     {
-                        // ? Refresh ExamScore from Scores table on every save
-                        // so it always reflects the latest ucScore entries
+                        // RECALCULATE fresh exam score from Scores table BEFORE computing Status
+                        object freshExamObj = DbHelper.ExecuteScalar(@"
+                            SELECT CAST(ROUND(
+                                ISNULL(AVG(CAST(sc.Score AS decimal(10,2))), 0)
+                            , 2) AS decimal(10,2))
+                            FROM Scores sc
+                            WHERE sc.StudentID = @sid
+                              AND sc.SubjectID IN (
+                                  SELECT SubjectID FROM Enrollments
+                                  WHERE StudentID = @sid AND Term = @term
+                              )",
+                            new[] {
+                                new SqlParameter("@sid", studentId),
+                                new SqlParameter("@term", term)
+                            });
+
+                        // Assign to outer-scope variable so it's available after ShowDialog
+                        freshExam = freshExamObj != null && freshExamObj != DBNull.Value
+                            ? Convert.ToDecimal(freshExamObj) : 0m;
+
                         const string updateSql = @"
-                    UPDATE ev
-                    SET
-                        Score           = scoreData.CalculatedExamScore,
-                        AttendanceScore = @AttendanceScore,
-                        Status          = @Status,
-                        Comments        = @Comments,
-                        EvaluationDate  = @EvaluationDate
-                    FROM Evaluations ev
-                    INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
-                    CROSS APPLY
-                    (
-                        SELECT CAST(ROUND(
-                            ISNULL(AVG(CAST(sc.Score AS decimal(10,2))), 0)
-                        , 2) AS decimal(10,2)) AS CalculatedExamScore
-                        FROM Scores sc
-                        WHERE sc.StudentID = e.StudentID
-                          AND sc.SubjectID = e.SubjectID
-                    ) scoreData
-                    WHERE e.StudentID = @StudentID
-                      AND e.Term      = @Term";
+                            UPDATE ev
+                            SET
+                                Score           = scoreData.CalculatedExamScore,
+                                AttendanceScore = @AttendanceScore,
+                                Status          = @Status,
+                                Comments        = @Comments,
+                                EvaluationDate  = @EvaluationDate
+                            FROM Evaluations ev
+                            INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
+                            CROSS APPLY
+                            (
+                                SELECT CAST(ROUND(
+                                    ISNULL(AVG(CAST(sc.Score AS decimal(10,2))), 0)
+                                , 2) AS decimal(10,2)) AS CalculatedExamScore
+                                FROM Scores sc
+                                WHERE sc.StudentID = e.StudentID
+                                  AND sc.SubjectID = e.SubjectID
+                            ) scoreData
+                            WHERE e.StudentID = @StudentID
+                              AND e.Term      = @Term";
 
                         DbHelper.ExecuteNonQuery(updateSql, new[]
                         {
-                    new SqlParameter("@AttendanceScore", nudAtt.Value),
-                    // ? Always compute Status from the actual final score — never trust manual combo
-                     new SqlParameter("@Status", ((curExam * EXAM_WEIGHT) + ConvertAttendanceToWeightedPercent(nudAtt.Value)) >= PASS_MARK
-                                ? "Completed"
-                                : "Incomplete"),
-                    new SqlParameter("@Comments",
-                        string.IsNullOrWhiteSpace(txtC.Text)
-                        ? (object)DBNull.Value
-                        : txtC.Text.Trim()),
-                    new SqlParameter("@EvaluationDate",  DateTime.Today),
-                    new SqlParameter("@StudentID",       studentId),
-                    new SqlParameter("@Term",            term)
-                });
+                            new SqlParameter("@AttendanceScore", nudAtt.Value),
+                            new SqlParameter("@Status", ((freshExam * EXAM_WEIGHT) + ConvertAttendanceToWeightedPercent(nudAtt.Value)) >= PASS_MARK
+                                        ? "Completed"
+                                        : "Incomplete"),
+                            new SqlParameter("@Comments",
+                                string.IsNullOrWhiteSpace(txtC.Text)
+                                ? (object)DBNull.Value
+                                : txtC.Text.Trim()),
+                            new SqlParameter("@EvaluationDate",  DateTime.Today),
+                            new SqlParameter("@StudentID",       studentId),
+                            new SqlParameter("@Term",            term)
+                        });
 
                         saved = true;
-
-                        // ? Close FIRST, then set DialogResult — prevents double-close
                         editFrm.DialogResult = DialogResult.OK;
                     }
                     catch (Exception ex)
@@ -908,18 +924,20 @@ ORDER BY sub.SubjectName";
 
                 LoadEvaluations();
                 ClearGridSelection();
-                decimal savedFinal = (curExam * EXAM_WEIGHT) + ConvertAttendanceToWeightedPercent(nudAtt.Value);
+
+                // NOW freshExam is in scope — declared before the using block
+                decimal savedFinal = (freshExam * EXAM_WEIGHT) + ConvertAttendanceToWeightedPercent(nudAtt.Value);
                 bool savedPassed = savedFinal >= PASS_MARK;
                 MessageBox.Show(
                     $"Evaluation updated successfully.\n\n" +
                     $"Student       : {student}\n" +
                     $"Term          : {term}\n" +
-                    $"?????????????????????????????\n" +
-                    $"Avg Exam Score    : {curExam:0.##}  × 70% = {curExam * EXAM_WEIGHT:0.##}\n" +
-                    $"Attendance Score  : {nudAtt.Value:0.##}/10 × 30% = {ConvertAttendanceToWeightedPercent(nudAtt.Value):0.##}\n" +
-                    $"?????????????????????????????\n" +
+                    $"═══════════════════════════════\n" +
+                    $"Avg Exam Score    : {freshExam:0.##}  x 70% = {freshExam * EXAM_WEIGHT:0.##}\n" +
+                    $"Attendance Score  : {nudAtt.Value:0.##}/10 x 30% = {ConvertAttendanceToWeightedPercent(nudAtt.Value):0.##}\n" +
+                    $"═══════════════════════════════\n" +
                     $"Final Score   : {savedFinal:0.##}%\n" +
-                    $"Result        : {(savedPassed ? "?  PASSED" : "?  FAILED")}",
+                    $"Result        : {(savedPassed ? "PASSED" : "FAILED")}",
                     "Evaluation Saved",
                     MessageBoxButtons.OK,
                     savedPassed ? MessageBoxIcon.Information : MessageBoxIcon.Warning);

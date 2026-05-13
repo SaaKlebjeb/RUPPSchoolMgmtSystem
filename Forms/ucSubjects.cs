@@ -27,6 +27,7 @@ namespace SchoolManagementSystem.Forms
 
         private bool _loading = false;
         private int _selectedSubjectId = 0;
+        private bool _isNewRecord = false;
 
         public ucSubject()
         {
@@ -281,6 +282,7 @@ namespace SchoolManagementSystem.Forms
                 Dock = DockStyle.Fill,
                 BackgroundColor = Color.White,
                 BorderStyle = BorderStyle.FixedSingle,
+                AutoGenerateColumns = false,
                 RowHeadersVisible = false,
                 AllowUserToAddRows = false,
                 ReadOnly = true,
@@ -307,7 +309,10 @@ namespace SchoolManagementSystem.Forms
             dgvSubjects.DefaultCellStyle.SelectionForeColor = Color.White;
 
             dgvSubjects.SelectionChanged += dgvSubjects_SelectionChanged;
+            dgvSubjects.CellClick += dgvSubjects_CellClick;
+            dgvSubjects.CellDoubleClick += dgvSubjects_CellDoubleClick;
             dgvSubjects.DataError += (s, ev) => ev.ThrowException = false;
+            dgvSubjects.DataBindingComplete += dgvSubjects_DataBindingComplete;
 
             pnlGrid.Controls.Add(dgvSubjects);
             root.Controls.Add(pnlGrid, 1, 1);
@@ -352,9 +357,10 @@ namespace SchoolManagementSystem.Forms
 
             if (!enable)
             {
-                ClearInputs();
-                ApplyRoleSecurity();
+                ResetInputFields();
             }
+
+            ApplyRoleSecurity();
         }
 
         // ════════════════════════════════════════════════════════════════════
@@ -362,6 +368,7 @@ namespace SchoolManagementSystem.Forms
         // ════════════════════════════════════════════════════════════════════
         private void LoadFilterCombo()
         {
+            if (_loading) return;
             try
             {
                 _loading = true;
@@ -375,18 +382,22 @@ namespace SchoolManagementSystem.Forms
                 cmbFilterDepartment.DisplayMember = "DepartmentName";
                 cmbFilterDepartment.ValueMember = "DepartmentID";
                 cmbFilterDepartment.SelectedIndex = 0;
-                _loading = false;
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Error loading filter: " + ex.Message, "Error",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                _loading = false;
+            }
         }
 
         // NEW: Load Subject filter dropdown
         private void LoadFilterSubjectCombo()
         {
+            if (_loading) return;
             try
             {
                 _loading = true;
@@ -394,18 +405,20 @@ namespace SchoolManagementSystem.Forms
                     "SELECT 0 AS SubjectID, '-- All Subjects --' AS SubjectName " +
                     "UNION ALL " +
                     "SELECT SubjectID, SubjectName FROM Subjects ORDER BY SubjectName");
-
                 cmbFilterSubject.DataSource = null;
                 cmbFilterSubject.DataSource = dt;
                 cmbFilterSubject.DisplayMember = "SubjectName";
                 cmbFilterSubject.ValueMember = "SubjectID";
                 cmbFilterSubject.SelectedIndex = 0;
-                _loading = false;
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Error loading subject filter: " + ex.Message, "Error",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                _loading = false;  // ← always resets
             }
         }
 
@@ -473,9 +486,10 @@ namespace SchoolManagementSystem.Forms
         {
             try
             {
+                _loading = true;
                 int deptId = GetComboIntValue(cmbFilterDepartment, "DepartmentID");
-                int subjectId = GetComboIntValue(cmbFilterSubject, "SubjectID");  // NEW
-                string year = cmbFilterYear.SelectedIndex > 0 ? cmbFilterYear.SelectedItem.ToString() : "";  // NEW
+                int subjectId = GetComboIntValue(cmbFilterSubject, "SubjectID");
+                string year = cmbFilterYear.SelectedIndex > 0 ? cmbFilterYear.SelectedItem?.ToString() : "";
 
                 var conditions = new List<string>();
                 var parameters = new List<SqlParameter>();
@@ -496,21 +510,19 @@ namespace SchoolManagementSystem.Forms
                     parameters.Add(new SqlParameter("@Year", year));
                 }
 
-                string where = conditions.Count > 0
-                    ? "WHERE " + string.Join(" AND ", conditions)
-                    : "";
+                string where = conditions.Count > 0 ? "WHERE " + string.Join(" AND ", conditions) : "";
 
                 string query = $@"
-                    SELECT 
-                        s.SubjectID,
-                        d.DepartmentName AS Department,
-                        s.SubjectName,
-                        s.AcademicYear,
-                        ISNULL(s.Description, '') AS Description
-                    FROM Subjects s
-                    INNER JOIN Departments d ON s.DepartmentID = d.DepartmentID
-                    {where}
-                    ORDER BY d.DepartmentName, s.SubjectName";
+            SELECT 
+                s.SubjectID,
+                d.DepartmentName AS Department,
+                s.SubjectName,
+                s.AcademicYear,
+                ISNULL(s.Description, '') AS Description
+            FROM Subjects s
+            INNER JOIN Departments d ON s.DepartmentID = d.DepartmentID
+            {where}
+            ORDER BY d.DepartmentName, s.SubjectName";
 
                 DataTable dt = DbHelper.ExecuteQuery(query, parameters.ToArray());
 
@@ -519,53 +531,67 @@ namespace SchoolManagementSystem.Forms
                 dgvSubjects.AutoGenerateColumns = false;
                 dgvSubjects.DataSource = dt;
 
+                // === IMPORTANT: Add columns properly ===
+                dgvSubjects.Columns.Add(new DataGridViewTextBoxColumn
+                {
+                    Name = "SubjectID",
+                    DataPropertyName = "SubjectID",
+                    Visible = false
+                });
+
+                dgvSubjects.Columns.Add(new DataGridViewTextBoxColumn
+                {
+                    Name = "Department",
+                    DataPropertyName = "Department",
+                    HeaderText = "Department",
+                    FillWeight = 120,
+                    MinimumWidth = 100
+                });
+
+                dgvSubjects.Columns.Add(new DataGridViewTextBoxColumn
+                {
+                    Name = "SubjectName",
+                    DataPropertyName = "SubjectName",
+                    HeaderText = "Subject Name",
+                    FillWeight = 130,
+                    MinimumWidth = 110
+                });
+
+                dgvSubjects.Columns.Add(new DataGridViewTextBoxColumn
+                {
+                    Name = "AcademicYear",
+                    DataPropertyName = "AcademicYear",
+                    HeaderText = "Academic Year",
+                    FillWeight = 90,
+                    MinimumWidth = 80
+                });
+
+                dgvSubjects.Columns.Add(new DataGridViewTextBoxColumn
+                {
+                    Name = "Description",
+                    DataPropertyName = "Description",
+                    HeaderText = "Description",
+                    FillWeight = 160,
+                    MinimumWidth = 120
+                });
+
                 if (dgvSubjects.Columns.Contains("SubjectID"))
                     dgvSubjects.Columns["SubjectID"].Visible = false;
 
-                dgvSubjects.Columns.Add("Department", "Department");
-                dgvSubjects.Columns.Add("SubjectName", "Subject Name");
-                dgvSubjects.Columns.Add("AcademicYear", "Academic Year");
-                dgvSubjects.Columns.Add("Description", "Description");
-
-                dgvSubjects.Columns["Department"].DataPropertyName = "Department";
-                dgvSubjects.Columns["SubjectName"].DataPropertyName = "SubjectName";
-                dgvSubjects.Columns["AcademicYear"].DataPropertyName = "AcademicYear";
-                dgvSubjects.Columns["Description"].DataPropertyName = "Description";
-
-                dgvSubjects.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-                if (dgvSubjects.Columns.Contains("Department"))
-                {
-                    dgvSubjects.Columns["Department"].FillWeight = 120;
-                    dgvSubjects.Columns["Department"].MinimumWidth = 100;
-                }
-                if (dgvSubjects.Columns.Contains("SubjectName"))
-                {
-                    dgvSubjects.Columns["SubjectName"].FillWeight = 130;
-                    dgvSubjects.Columns["SubjectName"].MinimumWidth = 110;
-                }
-                if (dgvSubjects.Columns.Contains("AcademicYear"))
-                {
-                    dgvSubjects.Columns["AcademicYear"].FillWeight = 90;
-                    dgvSubjects.Columns["AcademicYear"].MinimumWidth = 80;
-                }
-                if (dgvSubjects.Columns.Contains("Description"))
-                {
-                    dgvSubjects.Columns["Description"].FillWeight = 160;
-                    dgvSubjects.Columns["Description"].MinimumWidth = 120;
-                }
-
                 dgvSubjects.ClearSelection();
                 _selectedSubjectId = 0;
-                if (!_isEditMode)
-                {
-                    btnEdit.Enabled = false;
-                    btnDelete.Enabled = false;
-                }
+                ResetInputFields();
+
+                ApplyRoleSecurity();
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Error loading subjects: " + ex.Message, "Error",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                _loading = false;
             }
         }
 
@@ -587,21 +613,38 @@ namespace SchoolManagementSystem.Forms
         // ════════════════════════════════════════════════════════════════════
         private void dgvSubjects_SelectionChanged(object sender, EventArgs e)
         {
-            if (_isEditMode) return;
+            if (_loading || _isEditMode) return;
 
-            if (dgvSubjects.SelectedRows.Count > 0 &&
-                dgvSubjects.SelectedRows[0].DataBoundItem is DataRowView drv)
-            {
-                _selectedSubjectId = Convert.ToInt32(drv["SubjectID"]);
-            }
-            else
-            {
-                _selectedSubjectId = 0;
-            }
+            SyncSelectionFromGrid();
+            ApplyRoleSecurity();
+        }
 
-            bool isAdmin = UserRole == "Admin";
-            btnEdit.Enabled = isAdmin && _selectedSubjectId > 0;
-            btnDelete.Enabled = isAdmin && _selectedSubjectId > 0;
+        private void dgvSubjects_DataBindingComplete(object sender, DataGridViewBindingCompleteEventArgs e)
+        {
+            if (dgvSubjects.Columns.Contains("SubjectID"))
+                dgvSubjects.Columns["SubjectID"].Visible = false;
+        }
+
+        private void dgvSubjects_CellClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0 || _loading || _isEditMode) return;
+
+            SelectGridRow(e.RowIndex);
+            SyncSelectionFromGrid();
+            ApplyRoleSecurity();
+        }
+
+        private void dgvSubjects_CellDoubleClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0 || _loading || _isEditMode) return;
+
+            SelectGridRow(e.RowIndex);
+            SyncSelectionFromGrid();
+
+            if (btnEdit.Enabled)
+            {
+                btnEdit_Click(sender, EventArgs.Empty);
+            }
         }
 
         // ════════════════════════════════════════════════════════════════════
@@ -609,9 +652,13 @@ namespace SchoolManagementSystem.Forms
         // ════════════════════════════════════════════════════════════════════
         private void btnAdd_Click(object sender, EventArgs e)
         {
-            ClearInputs();
+            _isNewRecord = true;
+            ClearSelectionState();
+            ResetInputFields();
             _selectedSubjectId = 0;
             SetEditMode(true);
+            cmbDepartment.SelectedIndex = 0;
+            cmbAcademicYear.SelectedIndex = 0;
             txtSubjectName.Focus();
         }
 
@@ -624,23 +671,15 @@ namespace SchoolManagementSystem.Forms
                 return;
             }
 
-            if (dgvSubjects.SelectedRows.Count > 0)
+            _isNewRecord = false;
+            if (GetSelectedGridRow() == null)
             {
-                var row = dgvSubjects.SelectedRows[0];
-                txtSubjectName.Text = row.Cells["SubjectName"].Value?.ToString() ?? "";
-                txtDescription.Text = row.Cells["Description"].Value?.ToString() ?? "";
-
-                string deptName = row.Cells["Department"].Value?.ToString() ?? "";
-                for (int i = 0; i < cmbDepartment.Items.Count; i++)
-                {
-                    cmbDepartment.SelectedIndex = i;
-                    if (cmbDepartment.Text == deptName) break;
-                }
-
-                string year = row.Cells["AcademicYear"].Value?.ToString() ?? "";
-                cmbAcademicYear.Text = year;
+                MessageBox.Show("Please select a subject to edit.", "Validation",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
             }
 
+            PopulateInputsFromSelectedRowForEdit();
             SetEditMode(true);
             txtSubjectName.Focus();
         }
@@ -660,14 +699,15 @@ namespace SchoolManagementSystem.Forms
 
             try
             {
+                int deletedId = _selectedSubjectId;
                 DbHelper.ExecuteNonQuery(
                     "DELETE FROM Subjects WHERE SubjectID = @ID",
-                    new[] { new SqlParameter("@ID", _selectedSubjectId) });
+                    new[] { new SqlParameter("@ID", deletedId) });
 
-                ClearInputs();
-                LoadSubjectsGrid();
-                // NEW: Refresh subject filter since a subject was deleted
                 LoadFilterSubjectCombo();
+                LoadSubjectsGrid();
+                ClearSelectionState();
+                ResetInputFields();
                 MessageBox.Show("Subject deleted.", "Success",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -685,6 +725,7 @@ namespace SchoolManagementSystem.Forms
             int deptId = GetComboIntValue(cmbDepartment, "DepartmentID");
             string name = txtSubjectName.Text.Trim();
             string year = cmbAcademicYear.Text;
+            int subjectIdToSelect = _selectedSubjectId;
 
             try
             {
@@ -717,18 +758,20 @@ namespace SchoolManagementSystem.Forms
                     return;
                 }
 
-                if (_selectedSubjectId == 0)
+                if (_isNewRecord)
                 {
                     string sql = @"
                         INSERT INTO Subjects (DepartmentID, SubjectName, Description, AcademicYear)
-                        VALUES (@DeptID, @Name, @Desc, @Year)";
-                    DbHelper.ExecuteNonQuery(sql, new[]
+                        VALUES (@DeptID, @Name, @Desc, @Year);
+                        SELECT CAST(SCOPE_IDENTITY() AS INT);";
+                    object result = DbHelper.ExecuteScalar(sql, new[]
                     {
                         new SqlParameter("@DeptID", deptId),
                         new SqlParameter("@Name", name),
                         new SqlParameter("@Desc", string.IsNullOrWhiteSpace(txtDescription.Text) ? (object)DBNull.Value : txtDescription.Text.Trim()),
                         new SqlParameter("@Year", year)
                     });
+                    subjectIdToSelect = result == null || result == DBNull.Value ? 0 : Convert.ToInt32(result);
                 }
                 else
                 {
@@ -747,15 +790,17 @@ namespace SchoolManagementSystem.Forms
                         new SqlParameter("@Year", year),
                         new SqlParameter("@ID", _selectedSubjectId)
                     });
+                    subjectIdToSelect = _selectedSubjectId;
                 }
 
                 MessageBox.Show("Subject saved successfully.", "Success",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
 
+                _isNewRecord = false;
                 SetEditMode(false);
-                LoadSubjectsGrid();
-                // NEW: Refresh subject filter since a subject was added/updated
                 LoadFilterSubjectCombo();
+                LoadSubjectsGrid();
+                SelectSubjectById(subjectIdToSelect);
             }
             catch (Exception ex)
             {
@@ -766,12 +811,15 @@ namespace SchoolManagementSystem.Forms
 
         private void btnCancel_Click(object sender, EventArgs e)
         {
+            _isNewRecord = false;
             SetEditMode(false);
         }
 
         private void btnRefresh_Click(object sender, EventArgs e)
         {
-            ClearInputs();
+            _isNewRecord = false;
+            ClearSelectionState();
+            ResetInputFields();
             LoadFilterCombo();
             LoadFilterSubjectCombo();   // NEW
             LoadFilterYearCombo();      // NEW
@@ -801,22 +849,160 @@ namespace SchoolManagementSystem.Forms
             return true;
         }
 
-        private void ClearInputs()
+        private void ResetInputFields()
         {
-            _selectedSubjectId = 0;
             txtSubjectName.Clear();
             txtDescription.Clear();
-            cmbDepartment.SelectedIndex = 0;
-            cmbAcademicYear.SelectedIndex = 0;
-            dgvSubjects.ClearSelection();
+
+            if (cmbDepartment.Items.Count > 0)
+            {
+                cmbDepartment.SelectedIndex = 0;
+            }
+
+            if (cmbAcademicYear.Items.Count > 0)
+            {
+                cmbAcademicYear.SelectedIndex = 0;
+            }
         }
 
         private void ApplyRoleSecurity()
         {
-            bool isAdmin = UserRole == "Admin";
+            bool isAdmin = UserRole?.Trim().Equals("Admin", StringComparison.OrdinalIgnoreCase) == true;
             btnAdd.Enabled = isAdmin && !_isEditMode;
             btnEdit.Enabled = isAdmin && !_isEditMode && _selectedSubjectId > 0;
             btnDelete.Enabled = isAdmin && !_isEditMode && _selectedSubjectId > 0;
+        }
+
+        private DataGridViewRow GetSelectedGridRow()
+        {
+            if (dgvSubjects == null || dgvSubjects.Rows.Count == 0)
+            {
+                return null;
+            }
+
+            if (dgvSubjects.SelectedRows.Count > 0)
+            {
+                return dgvSubjects.SelectedRows[0];
+            }
+
+            if (dgvSubjects.CurrentRow != null && !dgvSubjects.CurrentRow.IsNewRow)
+            {
+                return dgvSubjects.CurrentRow;
+            }
+
+            return null;
+        }
+
+        private void SyncSelectionFromGrid()
+        {
+            _selectedSubjectId = 0;
+
+            DataGridViewRow row = GetSelectedGridRow();
+            if (row == null)
+            {
+                return;
+            }
+
+            object idValue = row.Cells["SubjectID"].Value;
+            if (idValue != null && idValue != DBNull.Value)
+            {
+                _selectedSubjectId = Convert.ToInt32(idValue);
+            }
+        }
+
+        private void PopulateInputsFromSelectedRowForEdit()
+        {
+            DataGridViewRow row = GetSelectedGridRow();
+            if (row == null)
+            {
+                ResetInputFields();
+                return;
+            }
+
+            txtSubjectName.Text = row.Cells["SubjectName"].Value?.ToString() ?? string.Empty;
+            txtDescription.Text = row.Cells["Description"].Value?.ToString() ?? string.Empty;
+            SelectComboText(cmbDepartment, row.Cells["Department"].Value?.ToString());
+            SelectComboText(cmbAcademicYear, row.Cells["AcademicYear"].Value?.ToString());
+        }
+
+        private void SelectComboText(ComboBox comboBox, string text)
+        {
+            if (comboBox == null || comboBox.Items.Count == 0)
+            {
+                return;
+            }
+
+            string target = text ?? string.Empty;
+            for (int i = 0; i < comboBox.Items.Count; i++)
+            {
+                comboBox.SelectedIndex = i;
+                if (string.Equals(comboBox.Text, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+            }
+
+            comboBox.SelectedIndex = 0;
+        }
+
+        private void ClearSelectionState()
+        {
+            _selectedSubjectId = 0;
+
+            if (dgvSubjects == null)
+            {
+                return;
+            }
+
+            dgvSubjects.ClearSelection();
+            dgvSubjects.CurrentCell = null;
+        }
+
+        private void SelectGridRow(int rowIndex)
+        {
+            if (rowIndex < 0 || rowIndex >= dgvSubjects.Rows.Count)
+            {
+                return;
+            }
+
+            dgvSubjects.ClearSelection();
+            dgvSubjects.Rows[rowIndex].Selected = true;
+
+            if (dgvSubjects.Rows[rowIndex].Cells.Count > 0)
+            {
+                dgvSubjects.CurrentCell = dgvSubjects.Rows[rowIndex].Cells[1];
+            }
+        }
+
+        private void SelectSubjectById(int subjectId)
+        {
+            if (subjectId <= 0 || dgvSubjects == null)
+            {
+                ClearSelectionState();
+                ApplyRoleSecurity();
+                return;
+            }
+
+            foreach (DataGridViewRow row in dgvSubjects.Rows)
+            {
+                if (row.IsNewRow)
+                {
+                    continue;
+                }
+
+                object value = row.Cells["SubjectID"].Value;
+                if (value != null && value != DBNull.Value && Convert.ToInt32(value) == subjectId)
+                {
+                    SelectGridRow(row.Index);
+                    SyncSelectionFromGrid();
+                    ApplyRoleSecurity();
+                    return;
+                }
+            }
+
+            ClearSelectionState();
+            ResetInputFields();
+            ApplyRoleSecurity();
         }
 
         private void RoundCorners(Panel pnl, int radius)

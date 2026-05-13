@@ -717,5 +717,13 @@ namespace SchoolManagementSystem.Forms
             }
             return null;
         }
+        // ════════════════════════════════════════════════════════════════════
+        // PUBLIC: Called from other UserControls when data changes
+        // ════════════════════════════════════════════════════════════════════
+        public void RefreshDashboard()
+        {
+            LoadAllData();
+        }
     }
+
 }
