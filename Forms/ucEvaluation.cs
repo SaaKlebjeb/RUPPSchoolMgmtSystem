@@ -49,8 +49,7 @@ namespace SchoolManagementSystem.Forms
             btnDelete.Visible = true;
             btnDelete.Enabled = isAdmin;
             btnPrint.Visible = true;
-            btnPrint.Enabled = dgvEvaluations.SelectedRows.Count > 0 &&
-                               GridPrintHelper.HasPrintableContent(dgvEvaluations);
+            btnPrint.Enabled = GridPrintHelper.HasPrintableContent(dgvEvaluations);
         }
 
         private void LoadFilters()
@@ -134,9 +133,9 @@ namespace SchoolManagementSystem.Forms
     MAX(ISNULL(e.Class, s.Class)) AS Class,
     e.Term,
     COUNT(*) AS SubjectCount,
-    CAST(ROUND(
-        ISNULL(scoreData.FreshExamScore, 0), 2
-    ) AS decimal(10,2)) AS ExamScore,
+    CAST(ROUND(AVG(CAST(
+        ISNULL(scoreData.FreshExamScore, 0)
+    AS decimal(10,2))), 2) AS decimal(10,2)) AS ExamScore,
     CAST(ROUND(AVG(CAST(
         CASE
             WHEN ev.AttendanceScore > {MAX_ATTENDANCE_SCORE} THEN {MAX_ATTENDANCE_SCORE}
@@ -179,7 +178,7 @@ CROSS APPLY (
       AND sc.AcademicYear = e.Term
 ) scoreData
 {where}
-GROUP BY s.StudentID, s.FullName, e.Term, scoreData.FreshExamScore
+GROUP BY s.StudentID, s.FullName, e.Term
 ORDER BY s.FullName, e.Term";
 
                 DataTable dt = DbHelper.ExecuteQuery(query, parameters.ToArray());
@@ -427,7 +426,7 @@ ORDER BY s.FullName, e.Term";
 
             if (btnEdit != null) btnEdit.Enabled = has && (isAdmin || isTeacher);
             if (btnDelete != null) btnDelete.Enabled = has && isAdmin;
-            if (btnPrint != null) btnPrint.Enabled = has && GridPrintHelper.HasPrintableContent(dgvEvaluations);
+            if (btnPrint != null) btnPrint.Enabled = GridPrintHelper.HasPrintableContent(dgvEvaluations);
         }
 
         private void ClearGridSelection()
@@ -625,51 +624,6 @@ VALUES
         {
             if (dgvEvaluations.SelectedRows.Count == 0) return "";
             return dgvEvaluations.SelectedRows[0].Cells["Term"].Value?.ToString() ?? "";
-        }
-
-        private DataTable LoadSelectedStudentEvaluationDetails(int studentId, string term)
-        {
-            const string query = @"
-SELECT
-    sub.SubjectName,
-    ev.Score AS ExamScore,
-    CAST(ROUND(CAST(
-        CASE
-            WHEN ev.AttendanceScore > 10 THEN 10
-            WHEN ev.AttendanceScore < 0 THEN 0
-            ELSE ev.AttendanceScore
-        END
-    AS decimal(10,2)), 2) AS decimal(10,2)) AS AttendanceScore,
-    CAST(ROUND(
-        (ev.Score * 0.7) +
-        ((CASE
-            WHEN ev.AttendanceScore > 10 THEN 10
-            WHEN ev.AttendanceScore < 0 THEN 0
-            ELSE ev.AttendanceScore
-        END * 10) * 0.3)
-    , 2) AS decimal(10,2)) AS FinalScore,
-    CASE
-        WHEN ((ev.Score * 0.7) + ((CASE
-            WHEN ev.AttendanceScore > 10 THEN 10
-            WHEN ev.AttendanceScore < 0 THEN 0
-            ELSE ev.AttendanceScore
-        END * 10) * 0.3)) >= 50 THEN 'PASSED'
-        ELSE 'FAILED'
-    END AS Remark,
-    ev.Status,
-    ev.Comments
-FROM Evaluations ev
-INNER JOIN Enrollments e ON ev.EnrollmentID = e.EnrollmentID
-INNER JOIN Subjects sub ON e.SubjectID = sub.SubjectID
-WHERE e.StudentID = @StudentID
-  AND e.Term = @Term
-ORDER BY sub.SubjectName";
-
-            return DbHelper.ExecuteQuery(query, new[]
-            {
-                new SqlParameter("@StudentID", studentId),
-                new SqlParameter("@Term", term)
-            });
         }
 
         private void btnEdit_Click(object sender, EventArgs e)
@@ -1017,43 +971,16 @@ WHERE e.StudentID = @StudentID
 
         private void btnPrint_Click(object sender, EventArgs e)
         {
-            if (dgvEvaluations.SelectedRows.Count == 0)
+            if (!GridPrintHelper.HasPrintableContent(dgvEvaluations))
             {
-                MessageBox.Show("Please select an evaluation record to print.",
-                    "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("There are no evaluation records to print.",
+                    "Print", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             try
             {
-                DataGridViewRow row = dgvEvaluations.SelectedRows[0];
-                int studentId = GetSelectedStudentId();
-                string term = GetSelectedTerm();
-                DataTable details = LoadSelectedStudentEvaluationDetails(studentId, term);
-                if (details.Rows.Count == 0)
-                {
-                    MessageBox.Show("No evaluation details were found for printing.",
-                        "Print", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
-                }
-
-                using (var tempGrid = new DataGridView())
-                {
-                    tempGrid.AutoGenerateColumns = true;
-                    tempGrid.DataSource = details;
-                    if (tempGrid.Columns.Contains("Status")) tempGrid.Columns["Status"].Visible = false;
-                    if (tempGrid.Columns.Contains("Comments")) tempGrid.Columns["Comments"].Visible = false;
-
-                    if (!GridPrintHelper.HasPrintableContent(tempGrid))
-                    {
-                        MessageBox.Show("No printable evaluation details were found.",
-                            "Print", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                        return;
-                    }
-
-                    string title = $"Evaluation Report - {row.Cells["StudentName"].Value} - {term}";
-                    new GridPrintHelper(title, tempGrid).ShowPreview();
-                }
+                new GridPrintHelper("Evaluation Report", dgvEvaluations).ShowPreview();
             }
             catch (Exception ex)
             {
